@@ -21,20 +21,45 @@ class TaxResultJP {
 }
 
 class TaxCalculatorJP {
-  static const int basicDeduction = 480000;
-  static const int blueReturnDeduction = 650000;
+  /// Dedução básica (基礎控除) por ano e renda total. Valores conforme reforma
+  /// 2025/2026 — confirmar na Receita (国税庁).
+  static int basicDeductionFor(int year, int totalIncome) {
+    if (totalIncome > 25000000) return 0;
+    if (totalIncome > 24500000) return 160000;
+    if (totalIncome > 24000000) return 320000;
+    if (year <= 2024) return 480000;
+
+    if (year == 2025) {
+      if (totalIncome <= 1320000) return 950000;
+      if (totalIncome <= 3360000) return 880000;
+      if (totalIncome <= 4890000) return 680000;
+      if (totalIncome <= 6550000) return 630000;
+      return totalIncome <= 23500000 ? 580000 : 480000;
+    }
+
+    if (year <= 2027 && totalIncome <= 4890000) return 1040000;
+    return totalIncome <= 23500000 ? 620000 : 480000;
+  }
+
+  /// Blue Return: até 750.000 a partir de 2026 (com condições, ex.: e-Tax).
+  static int blueReturnDeductionFor(int year) => year >= 2026 ? 750000 : 650000;
 
   static TaxResultJP calculate({
     required int totalIncome,
     required int deductibleExpenses,
     required bool blueReturn,
+    int? year,
   }) {
+    final int taxYear = year ?? DateTime.now().year;
     final int businessProfit = totalIncome - deductibleExpenses;
 
-    final int blueDeduction = blueReturn ? blueReturnDeduction : 0;
+    final int blueDeduction =
+        blueReturn ? blueReturnDeductionFor(taxYear) : 0;
+    final int incomeAfterBlue =
+        businessProfit - blueDeduction < 0 ? 0 : businessProfit - blueDeduction;
+    final int basicDeduction = basicDeductionFor(taxYear, incomeAfterBlue);
 
-    int taxable =
-        businessProfit - basicDeduction - blueDeduction;
+    int taxable = incomeAfterBlue - basicDeduction;
 
     if (taxable < 0) {
       taxable = 0;

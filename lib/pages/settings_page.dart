@@ -160,9 +160,9 @@ class _SettingsPageState extends State<SettingsPage> {
             'Mostra que o negócio opera com itens sujeitos a alíquota reduzida.',
         'use_two_tenths_special_rule': 'Usar regra especial 2/10',
         'use_two_tenthsSpecial_rule_helper':
-            'Habilite somente se essa regra especial realmente se aplicar ao seu caso.',
+            'Habilite somente se essa regra se aplicar ao seu caso. Para pessoa física vale até a declaração de 2026; em 2027 e 2028 passa a valer a regra especial 3/10 (3割特例).',
         'use_two_tenths_special_rule_helper':
-            'Habilite somente se essa regra especial realmente se aplicar ao seu caso.',
+            'Habilite somente se essa regra se aplicar ao seu caso. Para pessoa física vale até a declaração de 2026; em 2027 e 2028 passa a valer a regra especial 3/10 (3割特例).',
         'fiscal_notes': 'Observações fiscais',
         'fiscal_notes_helper':
             'Use este campo para registrar observações importantes para o contador.',
@@ -260,7 +260,7 @@ class _SettingsPageState extends State<SettingsPage> {
             'Indicates that the business handles items subject to reduced tax rates.',
         'use_two_tenths_special_rule': 'Use special 2/10 rule',
         'use_two_tenths_special_rule_helper':
-            'Enable only when this special rule actually applies to your case.',
+            'Enable only when this rule applies to your case. For individuals it is valid through the 2026 return; the 30% special rule (3割特例) applies for 2027 and 2028.',
         'fiscal_notes': 'Fiscal notes',
         'fiscal_notes_helper':
             'Use this field to store important notes for your accountant.',
@@ -351,7 +351,7 @@ class _SettingsPageState extends State<SettingsPage> {
             '軽減税率対象の商品・サービスを扱う場合に有効にします。',
         'use_two_tenths_special_rule': '2割特例を使う',
         'use_two_tenths_special_rule_helper':
-            '実際に2割特例の対象となる場合のみ有効にしてください。',
+            '実際に2割特例の対象となる場合のみ有効にしてください。個人事業者は令和8年分まで。令和9年・10年分は3割特例が適用されます。',
         'fiscal_notes': '税務メモ',
         'fiscal_notes_helper': '税理士向けの重要なメモを残せます。',
         'language': 'アプリ言語',
@@ -446,7 +446,7 @@ class _SettingsPageState extends State<SettingsPage> {
             'Indica que el negocio maneja artículos sujetos a tasa reducida.',
         'use_two_tenths_special_rule': 'Usar regla especial 2/10',
         'use_two_tenths_special_rule_helper':
-            'Actívelo solo si esta regla especial realmente aplica a su caso.',
+            'Actívelo solo si esta regla aplica a su caso. Para personas físicas vale hasta la declaración de 2026; en 2027 y 2028 rige la regla especial 3/10 (3割特例).',
         'fiscal_notes': 'Notas fiscales',
         'fiscal_notes_helper':
             'Use este campo para guardar observaciones importantes para el contador.',
