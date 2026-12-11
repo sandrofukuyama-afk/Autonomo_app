@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/auth_service.dart';
 import '../data/supabase_service.dart';
+import '../data/tax_calculator_jp.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_update_service.dart';
 import 'entries_page.dart';
@@ -356,7 +357,11 @@ class _HomePageState extends State<HomePage> {
     final double annualProfit = entriesTotal - expensesTotal;
     final double taxableAnnualProfit = annualProfit > 0 ? annualProfit : 0.0;
     final double annualEstimatedTax =
-        _estimateNationalTax(taxableAnnualProfit) +
+        _estimateNationalTax((taxableAnnualProfit -
+                    TaxCalculatorJP.basicDeductionFor(
+                        year, taxableAnnualProfit.round()))
+                .clamp(0.0, double.infinity)
+                .toDouble()) +
             _estimateResidentTax(taxableAnnualProfit);
 
     final yearPrefix = '$year-';

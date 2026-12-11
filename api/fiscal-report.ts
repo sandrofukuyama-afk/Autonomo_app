@@ -212,6 +212,26 @@ function getBlueReturnDeduction(year: number): number {
   return year >= 2027 ? 750000 : 650000;
 }
 
+// 経過措置: parcela do imposto de consumo creditável em compras de fornecedores
+// sem fatura qualificada (MOF 令和8年度大綱): 80% até 30/09/2026, 70% até 30/09/2028,
+// 50% até 30/09/2030, 30% até 30/09/2031, depois 0%.
+function getTransitionalCreditRate(date: string | null): number {
+  if (!date) return 0;
+  if (date < '2023-10-01') return 1;
+  if (date <= '2026-09-30') return 0.8;
+  if (date <= '2028-09-30') return 0.7;
+  if (date <= '2030-09-30') return 0.5;
+  if (date <= '2031-09-30') return 0.3;
+  return 0;
+}
+
+function getCreditableConsumptionTax(item: ExpenseRow): number {
+  const tax = toDouble(item.tax_amount);
+  if (tax <= 0) return 0;
+  if (item.qualified_invoice_flag === true) return Math.round(tax);
+  return Math.round(tax * getTransitionalCreditRate(getExpenseDate(item)));
+}
+
 function estimateIncomeTax(taxableIncome: number): number {
   let tax = 0;
 
@@ -473,6 +493,11 @@ async function buildPdf(
     0,
   );
 
+  const totalCreditableTax = expenses.reduce(
+    (sum, item) => sum + getCreditableConsumptionTax(item),
+    0,
+  );
+
   const businessProfit = totalEntries - totalFiscalExpenses;
   const blueReturnDeduction =
     filingType === 'blue_return' ? getBlueReturnDeduction(year) : 0;
@@ -617,6 +642,7 @@ async function buildPdf(
       ['Base Tributável', formatYen(taxableIncome)],
       ['Imposto Estimado', formatYen(estimatedTax)],
       ['Imposto Detectado em Despesas', formatYen(totalDetectedExpenseTax)],
+      ['Imposto de Consumo Creditável (est., 経過措置)', formatYen(totalCreditableTax)],
       ['Total de Receitas Lançadas', String(entries.length)],
       ['Total de Despesas Lançadas', String(expenses.length)],
       ['Despesas Pendentes de Revisão', String(reviewRequiredCount)],

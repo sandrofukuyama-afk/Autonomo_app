@@ -63,6 +63,7 @@ class SupabaseService {
       'invoice_registered': false,
       'handles_reduced_tax_rate': true,
       'use_two_tenths_special_rule': false,
+      'use_three_tenths_special_rule': false,
       'closed_fiscal_months': <String>[],
     };
   }

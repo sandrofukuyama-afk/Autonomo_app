@@ -51,6 +51,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _invoiceRegistered = false;
   bool _handlesReducedTaxRate = true;
   bool _useTwoTenthsSpecialRule = false;
+  bool _useThreeTenthsSpecialRule = false;
   List<String> _closedFiscalMonths = [];
 
   // SMTP fields
@@ -158,6 +159,9 @@ class _SettingsPageState extends State<SettingsPage> {
         'handles_reduced_tax_rate': 'Usa taxa reduzida',
         'handles_reduced_tax_rate_helper':
             'Mostra que o negócio opera com itens sujeitos a alíquota reduzida.',
+        'use_three_tenths_special_rule': 'Usar regra especial 3/10 (3割特例)',
+        'use_three_tenths_special_rule_helper':
+            'Para pessoa física que passou de isenta a contribuinte. Vale nas declarações de 2027 e 2028 (令和9年・10年分).',
         'use_two_tenths_special_rule': 'Usar regra especial 2/10',
         'use_two_tenthsSpecial_rule_helper':
             'Habilite somente se essa regra se aplicar ao seu caso. Para pessoa física vale até a declaração de 2026; em 2027 e 2028 passa a valer a regra especial 3/10 (3割特例).',
@@ -258,6 +262,9 @@ class _SettingsPageState extends State<SettingsPage> {
         'handles_reduced_tax_rate': 'Uses reduced tax rate',
         'handles_reduced_tax_rate_helper':
             'Indicates that the business handles items subject to reduced tax rates.',
+        'use_three_tenths_special_rule': 'Use special 3/10 rule (3割特例)',
+        'use_three_tenths_special_rule_helper':
+            'For individuals who moved from tax-exempt to taxable. Valid for the 2027 and 2028 returns (令和9・10年分).',
         'use_two_tenths_special_rule': 'Use special 2/10 rule',
         'use_two_tenths_special_rule_helper':
             'Enable only when this rule applies to your case. For individuals it is valid through the 2026 return; the 30% special rule (3割特例) applies for 2027 and 2028.',
@@ -349,6 +356,9 @@ class _SettingsPageState extends State<SettingsPage> {
         'handles_reduced_tax_rate': '軽減税率を扱う',
         'handles_reduced_tax_rate_helper':
             '軽減税率対象の商品・サービスを扱う場合に有効にします。',
+        'use_three_tenths_special_rule': '3割特例を使う',
+        'use_three_tenths_special_rule_helper':
+            '免税事業者から課税事業者になった個人事業者が対象。令和9年分・令和10年分の申告で適用できます。',
         'use_two_tenths_special_rule': '2割特例を使う',
         'use_two_tenths_special_rule_helper':
             '実際に2割特例の対象となる場合のみ有効にしてください。個人事業者は令和8年分まで。令和9年・10年分は3割特例が適用されます。',
@@ -444,6 +454,9 @@ class _SettingsPageState extends State<SettingsPage> {
         'handles_reduced_tax_rate': 'Usa tasa reducida',
         'handles_reduced_tax_rate_helper':
             'Indica que el negocio maneja artículos sujetos a tasa reducida.',
+        'use_three_tenths_special_rule': 'Usar regla especial 3/10 (3割特例)',
+        'use_three_tenths_special_rule_helper':
+            'Para personas físicas que pasaron de exentas a contribuyentes. Vale para las declaraciones de 2027 y 2028 (令和9・10年分).',
         'use_two_tenths_special_rule': 'Usar regla especial 2/10',
         'use_two_tenths_special_rule_helper':
             'Actívelo solo si esta regla aplica a su caso. Para personas físicas vale hasta la declaración de 2026; en 2027 y 2028 rige la regla especial 3/10 (3割特例).',
@@ -616,6 +629,8 @@ class _SettingsPageState extends State<SettingsPage> {
           (data['handles_reduced_tax_rate'] ?? true) == true;
       _useTwoTenthsSpecialRule =
           (data['use_two_tenths_special_rule'] ?? false) == true;
+      _useThreeTenthsSpecialRule =
+          (data['use_three_tenths_special_rule'] ?? false) == true;
 
       // SMTP
       _smtpEnabled = (data['smtp_enabled'] ?? false) == true;
@@ -842,6 +857,8 @@ class _SettingsPageState extends State<SettingsPage> {
         'handles_reduced_tax_rate': _isTaxable ? _handlesReducedTaxRate : false,
         'use_two_tenths_special_rule':
             _isTaxable ? _useTwoTenthsSpecialRule : false,
+        'use_three_tenths_special_rule':
+            _isTaxable ? _useThreeTenthsSpecialRule : false,
         'bookkeeping_method': _bookkeepingMethod,
         'fiscal_notes': _fiscalNotes.text.trim().isEmpty
             ? null
@@ -1234,6 +1251,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (!_isTaxable) {
                       _handlesReducedTaxRate = false;
                       _useTwoTenthsSpecialRule = false;
+                      _useThreeTenthsSpecialRule = false;
                     }
                   });
                 },
@@ -1303,7 +1321,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   helperKey: 'use_two_tenths_special_rule_helper',
                   value: _useTwoTenthsSpecialRule,
                   onChanged: (value) {
-                    setState(() => _useTwoTenthsSpecialRule = value);
+                    setState(() {
+                      _useTwoTenthsSpecialRule = value;
+                      if (value) _useThreeTenthsSpecialRule = false;
+                    });
+                  },
+                ),
+                _switchTile(
+                  context,
+                  t,
+                  titleKey: 'use_three_tenths_special_rule',
+                  helperKey: 'use_three_tenths_special_rule_helper',
+                  value: _useThreeTenthsSpecialRule,
+                  onChanged: (value) {
+                    setState(() {
+                      _useThreeTenthsSpecialRule = value;
+                      if (value) _useTwoTenthsSpecialRule = false;
+                    });
                   },
                 ),
               ],
