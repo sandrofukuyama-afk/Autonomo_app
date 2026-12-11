@@ -21,8 +21,8 @@ class TaxResultJP {
 }
 
 class TaxCalculatorJP {
-  /// Dedução básica (基礎控除) por ano e renda total. Valores conforme reforma
-  /// 2025/2026 — confirmar na Receita (国税庁).
+  /// Dedução básica (基礎控除). 2026+: 令和8年度税制改正大綱 (MOF): base 62万 +
+  /// adicional (2026-2027: 42万 até 489万, 5万 até 655万; 2028+: 37万 até 132万).
   static int basicDeductionFor(int year, int totalIncome) {
     if (totalIncome > 25000000) return 0;
     if (totalIncome > 24500000) return 160000;
@@ -37,12 +37,23 @@ class TaxCalculatorJP {
       return totalIncome <= 23500000 ? 580000 : 480000;
     }
 
-    if (year <= 2027 && totalIncome <= 4890000) return 1040000;
-    return totalIncome <= 23500000 ? 620000 : 480000;
+    if (totalIncome > 23500000) return 480000;
+
+    int bonus = 0;
+    if (year <= 2027) {
+      if (totalIncome <= 4890000) {
+        bonus = 420000;
+      } else if (totalIncome <= 6550000) {
+        bonus = 50000;
+      }
+    } else if (totalIncome <= 1320000) {
+      bonus = 370000;
+    }
+    return 620000 + bonus;
   }
 
-  /// Blue Return: até 750.000 a partir de 2026 (com condições, ex.: e-Tax).
-  static int blueReturnDeductionFor(int year) => year >= 2026 ? 750000 : 650000;
+  /// Blue Return: até 750.000 a partir de 2027 (令和9年分) (com condições, ex.: e-Tax).
+  static int blueReturnDeductionFor(int year) => year >= 2027 ? 750000 : 650000;
 
   static TaxResultJP calculate({
     required int totalIncome,

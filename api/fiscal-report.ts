@@ -176,19 +176,16 @@ function getFiscalExpenseAmount(item: ExpenseRow): number {
   return 0;
 }
 
-// Dedução básica (基礎控除) por ano e renda total. Valores conforme reforma 2025/2026;
-// 2026-2027 conforme resumos da reforma 令和8年度 — confirmar na Receita (国税庁).
+// Dedução básica (基礎控除). Fonte 2026+: 令和8年度税制改正大綱 (MOF):
+// base 62万 (renda total até 2.350万) + adicional: 2026-2027 = 42万 (até 489万) ou 5万 (até 655万);
+// 2028+ = 37万 (até 132万). 2.350–2.400万: 48万; –2.450万: 32万; –2.500万: 16万.
+// Anos anteriores (2025 e antes) conforme lei vigente à época.
 function getBasicDeduction(year: number, totalIncome: number): number {
-  if (year <= 2024) {
-    if (totalIncome <= 24000000) return 480000;
-    if (totalIncome <= 24500000) return 320000;
-    if (totalIncome <= 25000000) return 160000;
-    return 0;
-  }
-
   if (totalIncome > 25000000) return 0;
   if (totalIncome > 24500000) return 160000;
   if (totalIncome > 24000000) return 320000;
+
+  if (year <= 2024) return 480000;
 
   if (year === 2025) {
     if (totalIncome <= 1320000) return 950000;
@@ -198,13 +195,21 @@ function getBasicDeduction(year: number, totalIncome: number): number {
     return totalIncome <= 23500000 ? 580000 : 480000;
   }
 
-  if (year <= 2027 && totalIncome <= 4890000) return 1040000;
-  return totalIncome <= 23500000 ? 620000 : 480000;
+  if (totalIncome > 23500000) return 480000;
+
+  let bonus = 0;
+  if (year <= 2027) {
+    if (totalIncome <= 4890000) bonus = 420000;
+    else if (totalIncome <= 6550000) bonus = 50000;
+  } else if (totalIncome <= 1320000) {
+    bonus = 370000;
+  }
+  return 620000 + bonus;
 }
 
-// Dedução especial do Blue Return: máx. 750.000 a partir de 2026 (com condições, ex.: e-Tax).
+// Dedução especial do Blue Return: máx. 750.000 a partir de 2027 (令和9年分) (com condições, ex.: e-Tax).
 function getBlueReturnDeduction(year: number): number {
-  return year >= 2026 ? 750000 : 650000;
+  return year >= 2027 ? 750000 : 650000;
 }
 
 function estimateIncomeTax(taxableIncome: number): number {
