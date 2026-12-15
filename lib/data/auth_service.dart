@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:autonomo_app/services/api_config.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AppRoles {
@@ -300,6 +304,35 @@ class AuthService {
   Future<void> signOut() async {
     _clearCaches();
     await _client.auth.signOut();
+  }
+
+  /// Exclui permanentemente a conta do usuário logado e seus dados
+  /// (exigência da App Store). Encerra a sessão local no final.
+  Future<void> deleteAccount() async {
+    final token = _client.auth.currentSession?.accessToken;
+    if (token == null) {
+      throw Exception('Sessão expirada. Entre novamente.');
+    }
+
+    final response = await http.post(
+      Uri.parse('${apiBaseUrl()}/api/delete-account'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({}),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Não foi possível excluir a conta (${response.statusCode}).');
+    }
+
+    _clearCaches();
+    try {
+      await _client.auth.signOut();
+    } catch (_) {
+      // O usuário já não existe no servidor; basta limpar a sessão local.
+    }
   }
 
   Future<void> resetPasswordForEmail(String email) async {

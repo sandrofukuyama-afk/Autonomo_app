@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:autonomo_app/services/api_config.dart';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -55,7 +56,7 @@ class _EntriesPageState extends State<EntriesPage> {
 
   Future<Map<String, String>> _translateCategoryWithAi(String text) async {
     final response = await http.post(
-      Uri.parse('https://autonomojp.vercel.app/api/ai-help'),
+      Uri.parse('${apiBaseUrl()}/api/ai-help'),
       headers: {
         'Content-Type': 'application/json',
       },

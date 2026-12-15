@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:autonomo_app/services/api_config.dart';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -366,10 +367,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
     super.dispose();
   }
 
-  String _apiBaseUrl() {
-    final uri = Uri.base;
-    return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
-  }
+  String _apiBaseUrl() => apiBaseUrl();
 
   Future<Map<String, String>> _translateCategoryWithAi(String text) async {
     final response = await http.post(

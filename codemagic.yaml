@@ -1,0 +1,44 @@
+# Build iOS e envio para TestFlight / App Store Connect pelo Codemagic.
+# Pré-requisitos (feitos uma vez no painel do Codemagic):
+#   1. Teams > Integrations > App Store Connect: adicionar uma API key
+#      com o nome exatamente "Autonomo ASC".
+#   2. O app com bundle ID com.autonomojp.app criado no App Store Connect.
+# A assinatura (certificado + provisioning profile) é criada e baixada
+# automaticamente pelo Codemagic a partir dessa API key.
+
+workflows:
+  ios-release:
+    name: iOS — App Store
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Autonomo ASC
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.autonomojp.app
+    # Sem "triggering": o build só roda quando você clica em "Start new build".
+    scripts:
+      - name: Aplicar perfis de assinatura no projeto Xcode
+        script: xcode-project use-profiles
+      - name: Instalar dependências Flutter
+        script: flutter pub get
+      - name: Gerar IPA
+        # O flutter build ipa gera o Podfile e roda o pod install sozinho.
+        # BUILD_NUMBER do Codemagic cresce a cada build, então cada envio
+        # tem um número de build novo, como a Apple exige.
+        script: |
+          flutter build ipa --release \
+            --build-number=$BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - flutter_drive.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

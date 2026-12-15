@@ -1,4 +1,5 @@
 ﻿import 'dart:convert';
+import 'package:autonomo_app/services/api_config.dart';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -639,6 +640,48 @@ class _HomePageState extends State<HomePage> {
     await AuthService.instance.signOut();
   }
 
+  Future<void> _handleDeleteAccount() async {
+    final t = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(t.translate('delete_account_title')),
+        content: Text(t.translate('delete_account_body')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(t.translate('delete_account_cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(t.translate('delete_account_confirm')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    // O navigator raiz sobrevive à troca HomePage -> AuthPage após o logout,
+    // então o diálogo de progresso é fechado mesmo se esta tela sair.
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+    final messenger = ScaffoldMessenger.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      await AuthService.instance.deleteAccount();
+      rootNavigator.pop();
+    } catch (_) {
+      rootNavigator.pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text(t.translate('delete_account_failed'))),
+      );
+    }
+  }
+
   Future<void> _refreshDashboard() async {
     if (_companyId == null) return;
 
@@ -821,10 +864,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  String _apiBaseUrl() {
-    final uri = Uri.base;
-    return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
-  }
+  String _apiBaseUrl() => apiBaseUrl();
 
   String _currentLanguageCode() {
     final code = widget.currentLocale?.languageCode ?? 'pt';
@@ -2872,6 +2912,17 @@ class _HomePageState extends State<HomePage> {
             onTap: () {
               Navigator.pop(context);
               _handleLogout();
+            },
+          ),
+          ListTile(
+            leading: Icon(Icons.delete_forever_outlined, color: Colors.red.shade700),
+            title: Text(
+              t.translate('delete_account'),
+              style: TextStyle(color: Colors.red.shade700),
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              _handleDeleteAccount();
             },
           ),
         ],
