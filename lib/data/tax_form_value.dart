@@ -1,3 +1,12 @@
+/// "¥12,345".
+String formatYen(int value) {
+  final digits = value.abs().toString().replaceAllMapped(
+        RegExp(r'\B(?=(\d{3})+$)'),
+        (_) => ',',
+      );
+  return '${value < 0 ? '-' : ''}¥$digits';
+}
+
 /// Valor e imposto de consumo (消費税) de um lançamento, a partir do que foi
 /// digitado no formulário. Em lançamentos com taxa, `amount` é sempre o total
 /// pago ou recebido, com imposto.

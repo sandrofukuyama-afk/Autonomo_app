@@ -80,15 +80,7 @@ class TaxFields extends StatelessWidget {
   /// "Imposto: ¥909", ou null se o lançamento não tem imposto gravado.
   static String? recordedTax(BuildContext context, Map<String, dynamic> row) {
     final tax = num.tryParse('${row['tax_amount'] ?? ''}') ?? 0;
-    return tax > 0 ? '${_text(context, 'tax')}: ${_yen(tax.round())}' : null;
-  }
-
-  static String _yen(int value) {
-    final digits = value.toString().replaceAllMapped(
-          RegExp(r'\B(?=(\d{3})+$)'),
-          (_) => ',',
-        );
-    return '¥$digits';
+    return tax > 0 ? '${_text(context, 'tax')}: ${formatYen(tax.round())}' : null;
   }
 
   InputDecoration _decoration(String label) => InputDecoration(
@@ -170,7 +162,7 @@ class TaxFields extends StatelessWidget {
       final kept = value?.taxAmount ?? 0;
       return Text(
         kept > 0
-            ? '${_text(context, 'kept')}: ${_yen(kept)}'
+            ? '${_text(context, 'kept')}: ${formatYen(kept)}'
             : _text(context, 'hint'),
         style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
       );
@@ -185,7 +177,7 @@ class TaxFields extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: Text(_text(context, key), style: style)),
-            Text(_yen(amount), style: style),
+            Text(formatYen(amount), style: style),
           ],
         ),
       );

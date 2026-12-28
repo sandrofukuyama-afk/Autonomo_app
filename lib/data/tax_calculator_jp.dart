@@ -1,3 +1,5 @@
+import 'business_use.dart';
+
 /// Regras fiscais japonesas para pessoa física autônoma (個人事業主).
 /// Funções puras: sem acesso a rede ou banco. Conferidas em 29/12/2026.
 ///
@@ -222,7 +224,9 @@ class TaxCalculatorJP {
 
     double creditable = 0;
     for (final row in expenses) {
-      final tax = _num(row['tax_amount']);
+      // Em gastos de uso misto só a parte profissional dá crédito.
+      final tax =
+          _num(row['tax_amount']) * BusinessUse.percentOf(row) / 100;
       final date = DateTime.tryParse('${row['expense_date']}');
       if (tax <= 0 || date == null) continue;
       // 少額特例: compras abaixo de ¥10.000 dispensam a fatura até 30/09/2029.

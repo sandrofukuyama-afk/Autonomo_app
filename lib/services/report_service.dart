@@ -8,6 +8,9 @@ import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/auth_service.dart';
+import '../data/business_use.dart';
+import '../data/business_vehicle.dart';
+import '../data/supabase_service.dart';
 import '../data/tax_calculator_jp.dart';
 import 'fiscal_estimate_service.dart';
 
@@ -30,6 +33,7 @@ class ReportService {
     double? deductibleExpenses,
     double? nonDeductibleExpenses,
     double? estimatedTaxImpact,
+    double depreciation = 0,
     FiscalEstimate? estimate,
   }) async {
     final companyId = await AuthService.instance.getCurrentCompanyId();
@@ -48,6 +52,7 @@ class ReportService {
       deductibleExpenses: deductibleExpenses,
       nonDeductibleExpenses: nonDeductibleExpenses,
       estimatedTaxImpact: estimatedTaxImpact,
+      depreciation: depreciation,
       estimate: estimate,
       settings: settings,
       monthlySummary: monthlySummary,
@@ -158,7 +163,7 @@ class ReportService {
     final List<dynamic> rawExpenses = await _client
         .from('expenses_v2')
         .select(
-          'amount, deductible_amount, non_deductible_amount, deductibility_status',
+          'amount, business_use_percent, deductibility_status',
         )
         .eq('company_id', companyId)
         .gte('expense_date', startDate)
@@ -196,40 +201,29 @@ class ReportService {
       (sum, row) => sum + _toDouble(row['amount']),
     );
 
-    final deductibleExpenses = expenses.fold<double>(0, (sum, row) {
-      final explicitDeductible = _toDouble(row['deductible_amount']);
-      if (explicitDeductible > 0) {
-        return sum + explicitDeductible;
-      }
-
-      final explicitNonDeductible = _toDouble(row['non_deductible_amount']);
-      final amount = _toDouble(row['amount']);
-      final status = (row['deductibility_status'] ?? '').toString();
-
-      if (explicitNonDeductible > 0) {
-        return sum + (amount - explicitNonDeductible);
-      }
-
-      if (status == 'non_deductible') {
-        return sum;
-      }
-
-      return sum + amount;
-    });
+    final deductibleExpenses =
+        BusinessUse.totalDeductible(expenses).toDouble();
 
     final double nonDeductibleExpenses =
         (totalExpenses - deductibleExpenses).clamp(0.0, double.infinity).toDouble();
 
-    final profit = totalEntries - totalExpenses;
+    final vehicles = await SupabaseService.instance.getBusinessVehicles();
+    final depreciation = BusinessVehicle.totalBetween(
+      vehicles,
+      DateTime(year, 1),
+      BusinessVehicle.yearEnd(year, DateTime.now()),
+    ).toDouble();
+    final profit = totalEntries - deductibleExpenses - depreciation;
 
     final estimate = await FiscalEstimateService.estimate(
       year: year,
       profit: profit,
+      vehicles: vehicles,
     );
     final nationalTax = estimate.incomeTax.nationalTax.toDouble();
     final residentTax = estimate.incomeTax.residentTax.toDouble();
     final totalTax = estimate.incomeTax.totalTax.toDouble();
-    final estimatedTaxImpact = _estimateTaxImpact(deductibleExpenses);
+    final estimatedTaxImpact = _estimateTaxImpact(deductibleExpenses + depreciation);
 
     final pdfBytes = await _buildFiscalPdfBytes(
       year: year,
@@ -243,6 +237,7 @@ class ReportService {
       deductibleExpenses: deductibleExpenses,
       nonDeductibleExpenses: nonDeductibleExpenses,
       estimatedTaxImpact: estimatedTaxImpact,
+      depreciation: depreciation,
       estimate: estimate,
       settings: settings,
       monthlySummary: monthlySummary,
@@ -338,6 +333,7 @@ class ReportService {
     double? deductibleExpenses,
     double? nonDeductibleExpenses,
     double? estimatedTaxImpact,
+    double depreciation = 0,
     FiscalEstimate? estimate,
     Map<String, dynamic>? settings,
     List<Map<String, dynamic>> monthlySummary = const [],
@@ -423,6 +419,10 @@ class ReportService {
             pw.SizedBox(height: 10),
             _row('Receita total', _yen(entries)),
             _row('Despesas totais', _yen(expenses)),
+            if ((nonDeductibleExpenses ?? 0) > 0)
+              _row('Parte não dedutível', _yen(nonDeductibleExpenses!)),
+            if (depreciation > 0)
+              _row('Depreciação de veículos', _yen(depreciation)),
             _row('Lucro tributável', _yen(profit), bold: true),
             if (monthlySummary.isNotEmpty) ...[
               pw.SizedBox(height: 24),
@@ -560,7 +560,9 @@ class ReportService {
 
     final List<dynamic> rawExpenses = await _client
         .from('expenses_v2')
-        .select('expense_date, amount')
+        .select(
+          'expense_date, amount, business_use_percent, deductibility_status',
+        )
         .eq('company_id', companyId)
         .gte('expense_date', startDate)
         .lte('expense_date', endDate);
@@ -583,7 +585,15 @@ class ReportService {
       if (date == null) continue;
 
       expensesByMonth[date.month] =
-          (expensesByMonth[date.month] ?? 0) + _toDouble(row['amount']);
+          (expensesByMonth[date.month] ?? 0) + BusinessUse.deductible(row);
+    }
+
+    final vehicles = await SupabaseService.instance.getBusinessVehicles();
+    final last = BusinessVehicle.yearEnd(year, DateTime.now());
+    for (var month = 1; month <= last.month && year <= last.year; month++) {
+      final date = DateTime(year, month);
+      expensesByMonth[month] = (expensesByMonth[month] ?? 0) +
+          BusinessVehicle.totalBetween(vehicles, date, date);
     }
 
     return List<Map<String, dynamic>>.generate(12, (index) {
@@ -719,7 +729,7 @@ class ReportService {
   }
 
   pw.Widget _monthlyTable(List<Map<String, dynamic>> monthlySummary) {
-    final tableHeaders = ['Mês', 'Receitas', 'Despesas', 'Lucro'];
+    final tableHeaders = ['Mês', 'Receitas', 'Dedutível', 'Lucro'];
 
     final tableData = monthlySummary.map((row) {
       return [

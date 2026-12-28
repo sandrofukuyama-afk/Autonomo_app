@@ -51,17 +51,18 @@ export default async function handler(req: any, res: any) {
 
       const company_id = company.id
 
-      const [entries, expenses, receipts, settings, snapshots] =
+      const [entries, expenses, receipts, settings, snapshots, vehicles] =
         await Promise.all([
           supabase.from('entries_v2').select('*').eq('company_id', company_id),
           supabase.from('expenses_v2').select('*').eq('company_id', company_id),
           supabase.from('expense_receipts').select('*').eq('company_id', company_id),
           supabase.from('app_settings').select('*').eq('company_id', company_id),
-          supabase.from('monthly_fiscal_snapshots').select('*').eq('company_id', company_id)
+          supabase.from('monthly_fiscal_snapshots').select('*').eq('company_id', company_id),
+          supabase.from('business_vehicles').select('*').eq('company_id', company_id)
         ])
 
       // Qualquer falha interrompe antes da limpeza, para não perder os backups antigos.
-      const failed = [entries, expenses, receipts, settings, snapshots].find(r => r.error)
+      const failed = [entries, expenses, receipts, settings, snapshots, vehicles].find(r => r.error)
       if (failed?.error) throw new Error(failed.error.message)
 
       const payload = {
@@ -71,7 +72,8 @@ export default async function handler(req: any, res: any) {
         expenses_v2: expenses.data,
         expense_receipts: receipts.data,
         app_settings: settings.data,
-        monthly_fiscal_snapshots: snapshots.data
+        monthly_fiscal_snapshots: snapshots.data,
+        business_vehicles: vehicles.data
       }
 
       const json = JSON.stringify(payload)

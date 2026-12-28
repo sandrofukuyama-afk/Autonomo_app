@@ -157,27 +157,16 @@ function getExpenseDate(item: ExpenseRow): string | null {
   return item.expense_date ?? null;
 }
 
+// Mesma regra de lib/data/business_use.dart.
+function getBusinessPercent(item: ExpenseRow): number {
+  if (sanitizeText(item.deductibility_status, '') === 'non_deductible') return 0;
+  if (item.business_use_percent == null) return 100;
+  return Math.min(100, Math.max(0, toDouble(item.business_use_percent)));
+}
+
 function getFiscalExpenseAmount(item: ExpenseRow): number {
-  const amount = toDouble(item.amount);
-  const status = sanitizeText(item.deductibility_status, '');
-
-  if (status === 'deductible_full') {
-    return Math.round(amount);
-  }
-
-  if (status === 'deductible_partial') {
-    const deductibleAmount = toDouble(item.deductible_amount);
-    if (deductibleAmount > 0) {
-      return Math.round(deductibleAmount);
-    }
-
-    const businessPercent = toDouble(item.business_use_percent);
-    if (businessPercent > 0) {
-      return Math.round(amount * (businessPercent / 100));
-    }
-  }
-
-  return 0;
+  const percent = Math.round(getBusinessPercent(item) * 100);
+  return Math.floor((toInt(item.amount) * percent) / 10000);
 }
 
 // Dedução básica (基礎控除). Fonte 2026+: 令和8年度税制改正大綱 (MOF):
@@ -236,7 +225,7 @@ function getTransitionalCreditRate(date: string | null): number {
 }
 
 function getCreditableConsumptionTax(item: ExpenseRow): number {
-  const tax = toDouble(item.tax_amount);
+  const tax = (toDouble(item.tax_amount) * getBusinessPercent(item)) / 100;
   if (tax <= 0) return 0;
   if (item.qualified_invoice_flag === true) return Math.round(tax);
   return Math.round(tax * getTransitionalCreditRate(getExpenseDate(item)));

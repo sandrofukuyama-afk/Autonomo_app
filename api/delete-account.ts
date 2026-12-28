@@ -21,6 +21,7 @@ const COMPANY_TABLES = [
   'entry_categories',
   'vendor_category_map',
   'monthly_fiscal_snapshots',
+  'business_vehicles',
   'report_exports',
   'app_settings',
 ];

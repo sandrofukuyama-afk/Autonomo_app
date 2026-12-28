@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/business_use.dart';
+import '../data/business_vehicle.dart';
 import '../data/supabase_service.dart';
 import '../data/tax_calculator_jp.dart';
 import '../l10n/app_localizations.dart';
@@ -76,6 +78,7 @@ class _ReportsPageState extends State<ReportsPage> {
     final snapshotMap = await _loadSnapshotsForRange(start, end);
     double totalEntries = 0;
     double totalExpenses = 0;
+    double deductible = 0;
     final consumedMonths = <String>{};
 
     for (DateTime cursor = DateTime(start.year, start.month, 1);
@@ -86,6 +89,9 @@ class _ReportsPageState extends State<ReportsPage> {
       if (_closedFiscalMonths.contains(monthKey) && snapshot != null) {
         totalEntries += _num(snapshot['total_entries']);
         totalExpenses += _num(snapshot['total_expenses']);
+        deductible += _num(
+          snapshot['deductible_expenses'] ?? snapshot['total_expenses'],
+        );
         consumedMonths.add(monthKey);
       }
     }
@@ -110,21 +116,37 @@ class _ReportsPageState extends State<ReportsPage> {
         final monthKey = _monthKey(date);
         if (!consumedMonths.contains(monthKey)) {
           totalExpenses += amount;
+          deductible +=
+              BusinessUse.deductible(Map<String, dynamic>.from(e as Map));
         }
       }
     }
 
-    final profit = totalEntries - totalExpenses;
+    final vehicles = await SupabaseService.instance.getBusinessVehicles();
+    final now = DateTime.now();
+    final depreciation = BusinessVehicle.totalBetween(
+      vehicles,
+      _period == 'year'
+          ? DateTime(_year, 1)
+          : DateTime(now.year, now.month - 11),
+      _period == 'year'
+          ? BusinessVehicle.yearEnd(_year, now)
+          : DateTime(now.year, now.month),
+    ).toDouble();
+    final profit = totalEntries - deductible - depreciation;
 
     // Imposto de renda é anual: calcula sobre o lucro do período inteiro.
     final estimate = await FiscalEstimateService.estimate(
       year: _period == 'year' ? _year : end.year,
       profit: profit,
+      vehicles: vehicles,
     );
 
     return {
       'entries': totalEntries,
       'expenses': totalExpenses,
+      'nonDeductible': totalExpenses - deductible,
+      'depreciation': depreciation,
       'profit': profit,
       'nationalTax': estimate.incomeTax.nationalTax.toDouble(),
       'residentTax': estimate.incomeTax.residentTax.toDouble(),
@@ -682,6 +704,7 @@ class _ReportsPageState extends State<ReportsPage> {
         children: [
           Expanded(
             child: DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _period,
               decoration: InputDecoration(
                 labelText: _tr(
@@ -736,6 +759,7 @@ class _ReportsPageState extends State<ReportsPage> {
             SizedBox(
               width: 130,
               child: DropdownButtonFormField<int>(
+                isExpanded: true,
                 initialValue: _year,
                 decoration: InputDecoration(
                   labelText: _tr(
@@ -779,6 +803,9 @@ class _ReportsPageState extends State<ReportsPage> {
       entries: data['entries'],
       expenses: data['expenses'],
       profit: data['profit'],
+      deductibleExpenses: data['expenses'] - data['nonDeductible'],
+      nonDeductibleExpenses: data['nonDeductible'],
+      depreciation: data['depreciation'],
       nationalTax: data['nationalTax'],
       residentTax: data['residentTax'],
       totalTax: data['totalTax'],
@@ -877,6 +904,38 @@ class _ReportsPageState extends State<ReportsPage> {
                   icon: Icons.trending_down,
                   valueColor: Colors.red.shade700,
                 ),
+                if ((data['nonDeductible'] as num) > 0) ...[
+                  const SizedBox(height: 12),
+                  _valueCard(
+                    title: _tr(
+                      context,
+                      'non_deductible_expenses',
+                      'Despesas não dedutíveis',
+                      'Non-deductible expenses',
+                      '必要経費対象外',
+                      'Gastos no deducibles',
+                    ),
+                    value: _yen((data['nonDeductible'] as num).toDouble()),
+                    icon: Icons.block,
+                    valueColor: Colors.grey.shade700,
+                  ),
+                ],
+                if ((data['depreciation'] as num) > 0) ...[
+                  const SizedBox(height: 12),
+                  _valueCard(
+                    title: _tr(
+                      context,
+                      'vehicle_depreciation',
+                      'Depreciação de veículos',
+                      'Vehicle depreciation',
+                      '車両の減価償却費',
+                      'Depreciación de vehículos',
+                    ),
+                    value: _yen((data['depreciation'] as num).toDouble()),
+                    icon: Icons.directions_car_outlined,
+                    valueColor: Colors.red.shade700,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _valueCard(
                   title: _tr(

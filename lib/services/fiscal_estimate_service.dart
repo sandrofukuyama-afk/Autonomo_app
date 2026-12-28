@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/auth_service.dart';
+import '../data/business_vehicle.dart';
 import '../data/tax_calculator_jp.dart';
 
 class FiscalEstimate {
@@ -25,6 +26,7 @@ class FiscalEstimateService {
   static Future<FiscalEstimate> estimate({
     required int year,
     required double profit,
+    required List<BusinessVehicle> vehicles,
   }) async {
     final client = Supabase.instance.client;
     final companyId = await AuthService.instance.getCurrentCompanyId();
@@ -59,7 +61,8 @@ class FiscalEstimateService {
     );
     final expenses = await rows(
       'expenses_v2',
-      'expense_date, amount, tax_amount, qualified_invoice_flag',
+      'expense_date, amount, tax_amount, qualified_invoice_flag, '
+          'business_use_percent, deductibility_status',
       'expense_date',
       year,
     );
@@ -92,7 +95,13 @@ class FiscalEstimateService {
           ? TaxCalculatorJP.estimateConsumptionTax(
               year: year,
               entries: entries,
-              expenses: expenses,
+              expenses: [
+                ...expenses,
+                ...vehicles
+                    .where((vehicle) => vehicle.acquiredOn.year == year)
+                    .map((vehicle) => vehicle.purchaseForConsumptionTax)
+                    .nonNulls,
+              ],
               invoiceRegistered: settings['invoice_registered'] == true,
               useTwoTenths: settings['use_two_tenths_special_rule'] == true,
               useThreeTenths:

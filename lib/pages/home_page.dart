@@ -7,11 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/auth_service.dart';
+import '../data/business_use.dart';
+import '../data/business_vehicle.dart';
 import '../data/supabase_service.dart';
 import '../services/fiscal_estimate_service.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_update_service.dart';
 import 'admin_page.dart';
+import 'business_use_page.dart';
 import 'entries_page.dart';
 import 'expenses_page.dart';
 import 'expense_review_page.dart';
@@ -341,7 +344,7 @@ class _HomePageState extends State<HomePage> {
 
     final List<dynamic> annualExpenses = await _client
         .from('expenses_v2')
-        .select('amount')
+        .select('amount, business_use_percent, deductibility_status')
         .eq('company_id', companyId)
         .gte('expense_date', yearStart)
         .lt('expense_date', nextYearStart);
@@ -351,15 +354,21 @@ class _HomePageState extends State<HomePage> {
       entriesTotal += _toDouble((item as Map)['amount']);
     }
 
-    double expensesTotal = 0;
-    for (final item in annualExpenses) {
-      expensesTotal += _toDouble((item as Map)['amount']);
-    }
+    // Só a parte do trabalho e a depreciação dos veículos reduzem o lucro.
+    final vehicles = await SupabaseService.instance.getBusinessVehicles();
+    final double expensesTotal = (_deductibleOf(annualExpenses) +
+            BusinessVehicle.totalBetween(
+              vehicles,
+              DateTime(year, 1),
+              BusinessVehicle.yearEnd(year, now),
+            ))
+        .toDouble();
 
     final double annualProfit = entriesTotal - expensesTotal;
     final estimate = await FiscalEstimateService.estimate(
       year: year,
       profit: annualProfit,
+      vehicles: vehicles,
     );
     final double annualEstimatedTax = estimate.incomeTax.totalTax.toDouble();
 
@@ -376,6 +385,10 @@ class _HomePageState extends State<HomePage> {
     _annualOpenMonthsCount =
         (12 - _annualClosedMonthsCount).clamp(0, 12).toInt();
   }
+
+  int _deductibleOf(List<dynamic> expenses) => BusinessUse.totalDeductible(
+        expenses.map((row) => Map<String, dynamic>.from(row as Map)),
+      );
 
   double _toDouble(dynamic value) {
     if (value == null) return 0;
@@ -443,6 +456,10 @@ class _HomePageState extends State<HomePage> {
       case 'fees':
         return t.translate('category_other');
       default:
+        final labels = BusinessUse.newCategoryLabels[code];
+        if (labels != null) {
+          return labels[t.locale.languageCode] ?? labels['pt']!;
+        }
         return code.isEmpty ? t.translate('no_category') : code;
     }
   }
@@ -483,7 +500,7 @@ class _HomePageState extends State<HomePage> {
 
     final List<dynamic> expenses = await _client
         .from('expenses_v2')
-        .select('id, amount')
+        .select('id, amount, business_use_percent, deductibility_status')
         .eq('company_id', _companyId!)
         .gte('expense_date', startIso)
         .lt('expense_date', endIso);
@@ -506,7 +523,13 @@ class _HomePageState extends State<HomePage> {
       totalExpenses += _toDouble((item as Map)['amount']);
     }
 
-    final double profit = totalEntries - totalExpenses;
+    final int deductibleExpenses = _deductibleOf(expenses);
+    final int depreciation = BusinessVehicle.totalBetween(
+      await SupabaseService.instance.getBusinessVehicles(),
+      monthStart,
+      monthStart,
+    );
+    final double profit = totalEntries - deductibleExpenses - depreciation;
     final double taxableProfit = profit > 0 ? profit : 0;
     final double estimatedNationalTax = taxableProfit * 0.10;
     final double estimatedResidentTax = taxableProfit * 0.10;
@@ -518,6 +541,7 @@ class _HomePageState extends State<HomePage> {
       'fiscal_month': monthLabel,
       'total_entries': totalEntries,
       'total_expenses': totalExpenses,
+      'deductible_expenses': deductibleExpenses,
       'profit': profit,
       'estimated_national_tax': estimatedNationalTax,
       'estimated_resident_tax': estimatedResidentTax,
@@ -775,35 +799,17 @@ class _HomePageState extends State<HomePage> {
 
     final List<dynamic> expenses = await _client
         .from('expenses_v2')
-        .select('amount, deductibility_status, expense_date')
+        .select('amount, business_use_percent, deductibility_status')
         .eq('company_id', companyId)
         .gte('expense_date', startIso)
         .lt('expense_date', endIso);
 
-    double monthTotal = 0;
-    double deductible = 0;
-    double partiallyDeductible = 0;
-    double nonDeductible = 0;
-
-    for (final raw in expenses) {
-      final Map<String, dynamic> item = Map<String, dynamic>.from(raw as Map);
-      final double amount = _toDouble(item['amount']);
-      final String status = (item['deductibility_status'] ?? '').toString();
-
-      monthTotal += amount;
-
-      if (status == 'deductible') {
-        deductible += amount;
-      } else if (status == 'partially_deductible') {
-        partiallyDeductible += amount;
-      } else if (status == 'non_deductible') {
-        nonDeductible += amount;
-      }
-    }
-
-    _fiscalMonthExpenses = monthTotal;
-    _deductibleExpenses = deductible + (partiallyDeductible * 0.5);
-    _nonDeductibleExpenses = nonDeductible;
+    _fiscalMonthExpenses = expenses.fold<double>(
+      0,
+      (sum, row) => sum + _toDouble((row as Map)['amount']),
+    );
+    _deductibleExpenses = _deductibleOf(expenses).toDouble();
+    _nonDeductibleExpenses = _fiscalMonthExpenses - _deductibleExpenses;
     _estimatedTaxImpact = _deductibleExpenses * 0.30;
   }
 
@@ -2437,7 +2443,7 @@ class _HomePageState extends State<HomePage> {
         icon: Icons.receipt_long,
         iconColor: Colors.red.shade800,
         iconBackground: Colors.red.shade100,
-        title: '${t.translate('annual_expenses')} ${now.year}',
+        title: '${t.translate('deductible_expenses')} ${now.year}',
         value: _formatYen(_annualExpensesTotal),
       ),
       _buildFiscalSummaryCard(
@@ -2852,6 +2858,20 @@ class _HomePageState extends State<HomePage> {
                 },
               ),
             ],
+          ),
+          ListTile(
+            leading: const Icon(Icons.home_work_outlined, color: Colors.teal),
+            title: Text(BusinessUsePage.titleFor(context)),
+            onTap: () async {
+              Navigator.pop(context);
+              await Navigator.push(
+                this.context,
+                MaterialPageRoute(
+                  builder: (context) => const BusinessUsePage(),
+                ),
+              );
+              if (mounted) await _refreshDashboard();
+            },
           ),
           const Divider(),
           ListTile(

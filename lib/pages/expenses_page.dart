@@ -7,10 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/business_use.dart';
 import '../data/tax_calculator_jp.dart';
 import '../data/supabase_service.dart';
 import '../data/tax_form_value.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/business_use_fields.dart';
 import '../widgets/tax_fields.dart';
 
 class ExpensesPage extends StatefulWidget {
@@ -48,6 +50,11 @@ class _ExpensesPageState extends State<ExpensesPage> {
   final TextEditingController _vendorController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _taxRateController = TextEditingController();
+  final TextEditingController _businessPercentController =
+      TextEditingController();
+  final TextEditingController _allocationNoteController =
+      TextEditingController();
+  BusinessUseDefaults _businessUseDefaults = const BusinessUseDefaults();
   final TextEditingController _customCategoryController =
       TextEditingController();
 
@@ -357,6 +364,8 @@ class _ExpensesPageState extends State<ExpensesPage> {
     _vendorController.dispose();
     _notesController.dispose();
     _taxRateController.dispose();
+    _businessPercentController.dispose();
+    _allocationNoteController.dispose();
     _customCategoryController.dispose();
     super.dispose();
   }
@@ -462,6 +471,15 @@ class _ExpensesPageState extends State<ExpensesPage> {
         ];
         _categoryTranslations = {};
       });
+    }
+  }
+
+  Future<void> _loadBusinessUseDefaults() async {
+    try {
+      _businessUseDefaults =
+          await SupabaseService.instance.getBusinessUseDefaults();
+    } catch (_) {
+      // Sem os padrões o percentual é digitado à mão.
     }
   }
 
@@ -591,6 +609,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
       _loading = true;
     });
     await _loadClosedMonths();
+    await _loadBusinessUseDefaults();
     await _loadExpenseCategories();
     await _loadExpenses();
   }
@@ -766,12 +785,20 @@ class _ExpensesPageState extends State<ExpensesPage> {
         return 1;
       case 'rent':
         return 2;
-      case 'services':
+      case 'electricity':
         return 3;
-      case 'fees':
+      case 'water':
         return 4;
-      case 'other':
+      case 'gas':
         return 5;
+      case 'vehicle':
+        return 6;
+      case 'services':
+        return 7;
+      case 'fees':
+        return 8;
+      case 'other':
+        return 9;
       default:
         return 100;
     }
@@ -799,6 +826,9 @@ class _ExpensesPageState extends State<ExpensesPage> {
 
     final raw = value.trim();
     if (raw.isEmpty) return _tr('category_other');
+
+    final known = _tr('category_$raw');
+    if (known != 'category_$raw') return known;
 
     return raw
         .split(RegExp(r'[_\s-]+'))
@@ -835,7 +865,12 @@ class _ExpensesPageState extends State<ExpensesPage> {
           children: [
             const Icon(Icons.add_circle_outline, size: 18),
             const SizedBox(width: 8),
-            Text(_tr('register_new_category')),
+            Expanded(
+              child: Text(
+                _tr('register_new_category'),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),
@@ -858,7 +893,16 @@ class _ExpensesPageState extends State<ExpensesPage> {
 
     setStateDialog(() {
       _isCustomCategoryMode = false;
+      final previous = _category;
       _category = _normalizeCategoryForUi(value);
+      if (_category != previous) {
+        BusinessUseFields.applyCategory(
+          _category,
+          _businessUseDefaults,
+          _businessPercentController,
+          _allocationNoteController,
+        );
+      }
       _customCategoryController.clear();
     });
   }
@@ -1372,6 +1416,8 @@ class _ExpensesPageState extends State<ExpensesPage> {
     _vendorController.clear();
     _notesController.clear();
     _taxRateController.clear();
+    _businessPercentController.text = '100';
+    _allocationNoteController.clear();
     _selectedDate = DateTime.now();
     _isCustomCategoryMode = false;
     _customCategoryController.clear();
@@ -1450,6 +1496,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
                           initialValue: _isCustomCategoryMode ? _addCategoryValue : _category,
+                          isExpanded: true,
                           decoration: _fieldDecoration(_tr('category')),
                           items: _expenseCategoryItems(),
                           onChanged: (value) async {
@@ -1503,6 +1550,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: _paymentMethod,
                           decoration: _fieldDecoration(_tr('payment_method')),
                           items: [
@@ -1551,6 +1599,16 @@ class _ExpensesPageState extends State<ExpensesPage> {
                           date: _selectedDate,
                         ),
                         const SizedBox(height: 16),
+                        BusinessUseFields(
+                          percentController: _businessPercentController,
+                          noteController: _allocationNoteController,
+                          amountController: _amountController,
+                          rateController: _taxRateController,
+                          inclusionType: _taxInclusionType,
+                          category: _isCustomCategoryMode ? 'other' : _category,
+                          defaults: _businessUseDefaults,
+                        ),
+                        const SizedBox(height: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -1578,8 +1636,9 @@ class _ExpensesPageState extends State<ExpensesPage> {
                         const SizedBox(height: 16),
                         _receiptSection(setStateDialog: setStateDialog),
                         const SizedBox(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          overflowAlignment: OverflowBarAlignment.end,
                           children: [
                             TextButton(
                               onPressed: () => Navigator.pop(dialogContext, false),
@@ -1600,6 +1659,19 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                     ScaffoldMessenger.of(this.context).showSnackBar(
                                       SnackBar(
                                         content: Text(_tr('invalid_data')),
+                                      ),
+                                    );
+                                    return;
+                                  }
+
+                                  final percent = BusinessUse.parsePercent(
+                                    _businessPercentController.text,
+                                  );
+                                  if (percent == null) {
+                                    _showErrorSnackBar(
+                                      BusinessUseFields.text(
+                                        this.context,
+                                        'invalid',
                                       ),
                                     );
                                     return;
@@ -1628,6 +1700,16 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                     'notes': _notesController.text.trim(),
                                     'tax_rate': value.taxRate,
                                     'tax_inclusion_type': value.inclusionType,
+                                    ...BusinessUse.columns(
+                                      amount: value.amount,
+                                      percent: percent,
+                                      basis: BusinessUseFields.basisFor(
+                                        _category,
+                                        _businessUseDefaults,
+                                        percent,
+                                      ),
+                                      note: _allocationNoteController.text,
+                                    ),
                                   };
 
                                   await SupabaseService.instance
@@ -1701,6 +1783,10 @@ class _ExpensesPageState extends State<ExpensesPage> {
     _notesController.text = (expense['notes'] ?? '').toString();
 
     _taxRateController.text = TaxFormValue.editableRate(expense);
+    _businessPercentController.text =
+        BusinessUse.formatPercent(BusinessUse.percentOf(expense));
+    _allocationNoteController.text =
+        (expense['allocation_note'] ?? '').toString();
 
     _selectedDate =
         DateTime.tryParse((expense['date'] ?? '').toString()) ?? DateTime.now();
@@ -1784,6 +1870,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
                           initialValue: _category,
+                          isExpanded: true,
                           decoration: _fieldDecoration(_tr('category')),
                           items: _expenseCategoryItems()
                               .where((item) => item.value != _addCategoryValue)
@@ -1807,6 +1894,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: _paymentMethod,
                           decoration: _fieldDecoration(_tr('payment_method')),
                           items: [
@@ -1856,6 +1944,17 @@ class _ExpensesPageState extends State<ExpensesPage> {
                           existing: expense,
                         ),
                         const SizedBox(height: 16),
+                        BusinessUseFields(
+                          percentController: _businessPercentController,
+                          noteController: _allocationNoteController,
+                          amountController: _amountController,
+                          rateController: _taxRateController,
+                          inclusionType: _taxInclusionType,
+                          category: _isCustomCategoryMode ? 'other' : _category,
+                          defaults: _businessUseDefaults,
+                          existing: expense,
+                        ),
+                        const SizedBox(height: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -1886,8 +1985,9 @@ class _ExpensesPageState extends State<ExpensesPage> {
                           existingReceiptUrl: existingReceiptUrl,
                         ),
                         const SizedBox(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          overflowAlignment: OverflowBarAlignment.end,
                           children: [
                             TextButton(
                               onPressed: () => Navigator.pop(dialogContext, false),
@@ -1914,6 +2014,19 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                     return;
                                   }
 
+                                  final percent = BusinessUse.parsePercent(
+                                    _businessPercentController.text,
+                                  );
+                                  if (percent == null) {
+                                    _showErrorSnackBar(
+                                      BusinessUseFields.text(
+                                        this.context,
+                                        'invalid',
+                                      ),
+                                    );
+                                    return;
+                                  }
+
                                   if (_isClosedMonth(_selectedDate)) {
                                     _showFiscalClosedSnackBar(
                                       _tr('cannot_save_closed_month'),
@@ -1934,6 +2047,16 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                     'notes': _notesController.text.trim(),
                                     'tax_rate': value.taxRate,
                                     'tax_inclusion_type': value.inclusionType,
+                                    ...BusinessUse.columns(
+                                      amount: value.amount,
+                                      percent: percent,
+                                      basis: BusinessUseFields.basisFor(
+                                        _category,
+                                        _businessUseDefaults,
+                                        percent,
+                                      ),
+                                      note: _allocationNoteController.text,
+                                    ),
                                   };
 
                                   await SupabaseService.instance.updateExpense(
@@ -2108,6 +2231,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
       (expense['tax_inclusion_type'] ?? 'external').toString(),
     );
     final recordedTax = TaxFields.recordedTax(context, expense);
+    final businessPercent = BusinessUse.percentOf(expense);
     final notes = (expense['notes'] ?? '').toString().trim();
 
     return Card(
@@ -2146,6 +2270,12 @@ class _ExpensesPageState extends State<ExpensesPage> {
                 _chip('${_tr('tax')}: $taxRate'),
                 _chip(taxInclusion),
                 if (recordedTax != null) _chip(recordedTax),
+                if (businessPercent < 100)
+                  _chip(
+                    '${BusinessUseFields.text(context, 'deductible')} '
+                    '${BusinessUse.formatPercent(businessPercent)}%: '
+                    '${_formatYen(BusinessUse.deductible(expense))}',
+                  ),
               ],
             ),
             if (notes.isNotEmpty) ...[

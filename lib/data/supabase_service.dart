@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_service.dart';
+import 'business_use.dart';
+import 'business_vehicle.dart';
 
 class SupabaseService {
   SupabaseService._private();
@@ -36,6 +38,10 @@ class SupabaseService {
     'food',
     'transport',
     'rent',
+    'electricity',
+    'water',
+    'gas',
+    'vehicle',
     'services',
     'fees',
     'other',
@@ -112,6 +118,58 @@ class SupabaseService {
     }
 
     await _client.from('app_settings').insert(normalizedPayload);
+  }
+
+  Future<BusinessUseDefaults> getBusinessUseDefaults() async {
+    final settings = await getAppSettings();
+    return BusinessUseDefaults.fromJson(settings['business_use']);
+  }
+
+  Future<void> saveBusinessUseDefaults(BusinessUseDefaults defaults) async {
+    if (isTestModeEnabled) return;
+    await saveAppSettings({'business_use': defaults.values});
+  }
+
+  Future<List<BusinessVehicle>> getBusinessVehicles() async {
+    final companyId = await AuthService.instance.getCurrentCompanyId();
+    final List<dynamic> rows = await _client
+        .from('business_vehicles')
+        .select()
+        .eq('company_id', companyId)
+        .order('acquired_on');
+    return rows
+        .map((row) =>
+            BusinessVehicle.fromRow(Map<String, dynamic>.from(row as Map)))
+        .toList();
+  }
+
+  Future<void> saveBusinessVehicle(BusinessVehicle vehicle) async {
+    if (isTestModeEnabled) return;
+    final companyId = await AuthService.instance.getCurrentCompanyId();
+    if (vehicle.id == null) {
+      await _client
+          .from('business_vehicles')
+          .insert({...vehicle.toRow(), 'company_id': companyId});
+      return;
+    }
+    await _client
+        .from('business_vehicles')
+        .update({
+          ...vehicle.toRow(),
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', vehicle.id!)
+        .eq('company_id', companyId);
+  }
+
+  Future<void> deleteBusinessVehicle(String id) async {
+    if (isTestModeEnabled) return;
+    final companyId = await AuthService.instance.getCurrentCompanyId();
+    await _client
+        .from('business_vehicles')
+        .delete()
+        .eq('id', id)
+        .eq('company_id', companyId);
   }
 
   Future<List<String>> getClosedFiscalMonths() async {
@@ -439,13 +497,14 @@ class SupabaseService {
     final definitions = <Map<String, dynamic>>[];
 
     for (final code in _defaultExpenseCategories) {
+      final labels = BusinessUse.newCategoryLabels[code];
       definitions.add({
         'code': code,
         'is_default': true,
-        'label_pt': null,
-        'label_en': null,
-        'label_ja': null,
-        'label_es': null,
+        'label_pt': labels?['pt'],
+        'label_en': labels?['en'],
+        'label_ja': labels?['ja'],
+        'label_es': labels?['es'],
       });
     }
 
@@ -1041,7 +1100,7 @@ class SupabaseService {
     }
 
     return expenses
-        .map((item) => {
+        .map((item) => <String, dynamic>{
               ...item,
               'date': item['expense_date'],
               'receipt_url': receiptMap[item['id'].toString()],
@@ -1084,6 +1143,17 @@ class SupabaseService {
       'tax_rate': data['tax_rate'],
       'tax_inclusion_type': data['tax_inclusion_type'],
       'vendor_name': data['vendor_name'],
+      for (final key in const [
+        'business_use_percent',
+        'private_use_percent',
+        'is_mixed_use',
+        'allocation_basis',
+        'allocation_note',
+        'deductible_amount',
+        'non_deductible_amount',
+        'deductibility_status',
+      ])
+        if (data.containsKey(key)) key: data[key],
     }).eq('id', id);
   }
 
