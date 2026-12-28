@@ -928,6 +928,8 @@ class SupabaseService {
           : _normalizeEntryCategory(existingRow['category']),
       'amount': data['amount'],
       'payment_method': _normalizePaymentMethod(data['payment_method']),
+      for (final key in const ['tax_amount', 'tax_rate', 'tax_inclusion_type'])
+        if (data.containsKey(key)) key: data[key],
     }).eq('id', id);
   }
 

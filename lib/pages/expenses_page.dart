@@ -9,7 +9,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/tax_calculator_jp.dart';
 import '../data/supabase_service.dart';
+import '../data/tax_form_value.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/tax_fields.dart';
 
 class ExpensesPage extends StatefulWidget {
   const ExpensesPage({super.key});
@@ -51,9 +53,8 @@ class _ExpensesPageState extends State<ExpensesPage> {
 
   DateTime _selectedDate = DateTime.now();
   String _category = 'other';
-  double _taxAmount = 0;
   String _paymentMethod = 'cash';
-  String _taxInclusionType = 'external';
+  String _taxInclusionType = TaxFormValue.inclusive;
 
   Uint8List? _selectedReceiptBytes;
   String? _selectedReceiptName;
@@ -122,8 +123,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
         'tax_external': 'Imposto externo',
         'tax_inclusive': 'Imposto incluso',
         'tax_not_defined': 'Imposto não definido',
-        'tax_rate': 'Taxa de imposto',
-        'tax_type': 'Tipo de imposto',
         'value': 'Valor',
         'vendor': 'Fornecedor',
         'view': 'Ver',
@@ -191,8 +190,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
         'tax_external': 'External tax',
         'tax_inclusive': 'Tax included',
         'tax_not_defined': 'Tax not defined',
-        'tax_rate': 'Tax rate',
-        'tax_type': 'Tax type',
         'value': 'Value',
         'vendor': 'Vendor',
         'view': 'View',
@@ -260,8 +257,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
         'tax_external': '外税',
         'tax_inclusive': '内税',
         'tax_not_defined': '税未設定',
-        'tax_rate': '税率',
-        'tax_type': '税タイプ',
         'value': '金額',
         'vendor': '仕入先',
         'view': '表示',
@@ -329,8 +324,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
         'tax_external': 'Impuesto externo',
         'tax_inclusive': 'Impuesto incluido',
         'tax_not_defined': 'Impuesto no definido',
-        'tax_rate': 'Tasa de impuesto',
-        'tax_type': 'Tipo de impuesto',
         'value': 'Valor',
         'vendor': 'Proveedor',
         'view': 'Ver',
@@ -1163,29 +1156,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
     }
   }
 
-  String _uiTaxInclusionType(String value) {
-    final normalized = value.trim().toLowerCase();
-
-    switch (normalized) {
-      case 'inclusive':
-      case 'included':
-      case 'tax_included':
-      case '税込':
-        return 'inclusive';
-      case 'external':
-      case 'excluded':
-      case 'tax_excluded':
-      case '税抜':
-        return 'external';
-      default:
-        return 'external';
-    }
-  }
-
-  String _dbTaxTypeFromInclusion(String value) {
-    return value == 'inclusive' ? '税込' : '税抜';
-  }
-
   Future<String> _findRecentlyCreatedExpenseId({
     required DateTime date,
     required String description,
@@ -1302,31 +1272,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
     );
   }
 
-  Widget _quickTaxRateButtons(StateSetter setStateDialog) {
-    // Alimentos e bebidas: 1% de 01/04/2027 a 31/03/2029; 8% segue para jornais.
-    final rates = [
-      '0',
-      if (TaxCalculatorJP.isFoodRateCutActive(_selectedDate)) '1',
-      '8',
-      '10',
-    ];
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: rates.map((rate) {
-        return OutlinedButton(
-          onPressed: () {
-            setStateDialog(() {
-              _taxRateController.text = rate;
-            });
-          },
-          child: Text('$rate%'),
-        );
-      }).toList(),
-    );
-  }
-
   Widget _receiptSection({
     required StateSetter setStateDialog,
     String? existingReceiptUrl,
@@ -1431,9 +1376,8 @@ class _ExpensesPageState extends State<ExpensesPage> {
     _isCustomCategoryMode = false;
     _customCategoryController.clear();
     _category = 'other';
-    _taxAmount = 0;
     _paymentMethod = 'cash';
-    _taxInclusionType = 'external';
+    _taxInclusionType = TaxFormValue.inclusive;
     _clearSelectedReceipt();
 
     final saved = await showDialog<bool>(
@@ -1597,34 +1541,14 @@ class _ExpensesPageState extends State<ExpensesPage> {
                           decoration: _fieldDecoration(_tr('notes')),
                         ),
                         const SizedBox(height: 16),
-                        TextField(
-                          controller: _taxRateController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                        TaxFields(
+                          amountController: _amountController,
+                          rateController: _taxRateController,
+                          inclusionType: _taxInclusionType,
+                          onInclusionTypeChanged: (value) => setStateDialog(
+                            () => _taxInclusionType = value,
                           ),
-                          decoration: _fieldDecoration(_tr('tax_rate')),
-                        ),
-                        const SizedBox(height: 10),
-                        _quickTaxRateButtons(setStateDialog),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<String>(
-                          initialValue: _taxInclusionType,
-                          decoration: _fieldDecoration(_tr('tax_type')),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'external',
-                              child: Text(_tr('tax_external')),
-                            ),
-                            DropdownMenuItem(
-                              value: 'inclusive',
-                              child: Text(_tr('tax_inclusive')),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            setStateDialog(() {
-                              _taxInclusionType = value ?? 'external';
-                            });
-                          },
+                          date: _selectedDate,
                         ),
                         const SizedBox(height: 16),
                         Container(
@@ -1666,15 +1590,13 @@ class _ExpensesPageState extends State<ExpensesPage> {
                               onPressed: () async {
                                 try {
                                   final description = _descController.text.trim();
-                                  final amount = double.tryParse(
-                                    _amountController.text
-                                        .trim()
-                                        .replaceAll(',', '.'),
+                                  final value = TaxFormValue.resolve(
+                                    amountText: _amountController.text,
+                                    rateText: _taxRateController.text,
+                                    inclusionType: _taxInclusionType,
                                   );
 
-                                  if (description.isEmpty ||
-                                      amount == null ||
-                                      amount <= 0) {
+                                  if (description.isEmpty || value == null) {
                                     ScaffoldMessenger.of(this.context).showSnackBar(
                                       SnackBar(
                                         content: Text(_tr('invalid_data')),
@@ -1698,16 +1620,14 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                     'store_name': _storeController.text.trim(),
                                     'description': description,
                                     'category': resolvedCategory,
-                                    'amount': amount,
-                                    'tax': _taxAmount,
-                                    'tax_type':
-                                        _dbTaxTypeFromInclusion(_taxInclusionType),
+                                    'amount': value.amount,
+                                    'tax': value.taxAmount,
+                                    'tax_type': value.dbTaxType,
                                     'vendor_name': _vendorController.text.trim(),
                                     'payment_method': _paymentMethod,
                                     'notes': _notesController.text.trim(),
-                                    'tax_rate':
-                                        _parseDouble(_taxRateController.text),
-                                    'tax_inclusion_type': _taxInclusionType,
+                                    'tax_rate': value.taxRate,
+                                    'tax_inclusion_type': value.inclusionType,
                                   };
 
                                   await SupabaseService.instance
@@ -1722,7 +1642,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                         await _findRecentlyCreatedExpenseId(
                                       date: _selectedDate,
                                       description: description,
-                                      amount: amount,
+                                      amount: value.amount.toDouble(),
                                       storeName: _storeController.text.trim(),
                                       vendorName: _vendorController.text.trim(),
                                     );
@@ -1775,33 +1695,22 @@ class _ExpensesPageState extends State<ExpensesPage> {
     }
 
     _descController.text = (expense['description'] ?? '').toString();
-    _amountController.text = (expense['amount'] ?? '').toString();
+    _amountController.text = TaxFormValue.editableAmount(expense);
     _storeController.text = (expense['store_name'] ?? '').toString();
     _vendorController.text = (expense['vendor_name'] ?? '').toString();
     _notesController.text = (expense['notes'] ?? '').toString();
 
-    final currentTaxRate = _parseDouble(expense['tax_rate']);
-    _taxRateController.text = currentTaxRate <= 0
-        ? ''
-        : (currentTaxRate == currentTaxRate.roundToDouble()
-            ? currentTaxRate.toStringAsFixed(0)
-            : currentTaxRate.toStringAsFixed(1));
+    _taxRateController.text = TaxFormValue.editableRate(expense);
 
     _selectedDate =
         DateTime.tryParse((expense['date'] ?? '').toString()) ?? DateTime.now();
     _isCustomCategoryMode = false;
     _customCategoryController.clear();
     _category = _normalizeCategoryForUi((expense['category'] ?? 'other').toString());
-    _taxAmount = expense['tax_amount'] is num
-        ? (expense['tax_amount'] as num).toDouble()
-        : double.tryParse((expense['tax_amount'] ?? '0').toString()) ?? 0;
     _paymentMethod = _uiPaymentMethodValue(
       (expense['payment_method'] ?? 'cash').toString(),
     );
-    _taxInclusionType = _uiTaxInclusionType(
-      (expense['tax_inclusion_type'] ?? expense['tax_type'] ?? 'external')
-          .toString(),
-    );
+    _taxInclusionType = TaxFormValue.editableInclusionType(expense);
     _clearSelectedReceipt();
 
     final existingReceiptUrl = (expense['receipt_url'] ?? '').toString();
@@ -1936,34 +1845,15 @@ class _ExpensesPageState extends State<ExpensesPage> {
                           decoration: _fieldDecoration(_tr('notes')),
                         ),
                         const SizedBox(height: 16),
-                        TextField(
-                          controller: _taxRateController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                        TaxFields(
+                          amountController: _amountController,
+                          rateController: _taxRateController,
+                          inclusionType: _taxInclusionType,
+                          onInclusionTypeChanged: (value) => setStateDialog(
+                            () => _taxInclusionType = value,
                           ),
-                          decoration: _fieldDecoration(_tr('tax_rate')),
-                        ),
-                        const SizedBox(height: 10),
-                        _quickTaxRateButtons(setStateDialog),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<String>(
-                          initialValue: _taxInclusionType,
-                          decoration: _fieldDecoration(_tr('tax_type')),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'external',
-                              child: Text(_tr('tax_external')),
-                            ),
-                            DropdownMenuItem(
-                              value: 'inclusive',
-                              child: Text(_tr('tax_inclusive')),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            setStateDialog(() {
-                              _taxInclusionType = value ?? 'external';
-                            });
-                          },
+                          date: _selectedDate,
+                          existing: expense,
                         ),
                         const SizedBox(height: 16),
                         Container(
@@ -2008,15 +1898,14 @@ class _ExpensesPageState extends State<ExpensesPage> {
                               onPressed: () async {
                                 try {
                                   final description = _descController.text.trim();
-                                  final amount = double.tryParse(
-                                    _amountController.text
-                                        .trim()
-                                        .replaceAll(',', '.'),
+                                  final value = TaxFormValue.resolve(
+                                    amountText: _amountController.text,
+                                    rateText: _taxRateController.text,
+                                    inclusionType: _taxInclusionType,
+                                    existing: expense,
                                   );
 
-                                  if (description.isEmpty ||
-                                      amount == null ||
-                                      amount <= 0) {
+                                  if (description.isEmpty || value == null) {
                                     ScaffoldMessenger.of(this.context).showSnackBar(
                                       SnackBar(
                                         content: Text(_tr('invalid_data')),
@@ -2037,16 +1926,14 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                     'store_name': _storeController.text.trim(),
                                     'description': description,
                                     'category': _category,
-                                    'amount': amount,
-                                    'tax': _taxAmount,
-                                    'tax_type':
-                                        _dbTaxTypeFromInclusion(_taxInclusionType),
+                                    'amount': value.amount,
+                                    'tax': value.taxAmount,
+                                    'tax_type': value.dbTaxType,
                                     'vendor_name': _vendorController.text.trim(),
                                     'payment_method': _paymentMethod,
                                     'notes': _notesController.text.trim(),
-                                    'tax_rate':
-                                        _parseDouble(_taxRateController.text),
-                                    'tax_inclusion_type': _taxInclusionType,
+                                    'tax_rate': value.taxRate,
+                                    'tax_inclusion_type': value.inclusionType,
                                   };
 
                                   await SupabaseService.instance.updateExpense(
@@ -2220,6 +2107,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
     final taxInclusion = _taxInclusionTypeLabel(
       (expense['tax_inclusion_type'] ?? 'external').toString(),
     );
+    final recordedTax = TaxFields.recordedTax(context, expense);
     final notes = (expense['notes'] ?? '').toString().trim();
 
     return Card(
@@ -2257,6 +2145,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                 _chip('${_tr('payment')}: $paymentMethod'),
                 _chip('${_tr('tax')}: $taxRate'),
                 _chip(taxInclusion),
+                if (recordedTax != null) _chip(recordedTax),
               ],
             ),
             if (notes.isNotEmpty) ...[

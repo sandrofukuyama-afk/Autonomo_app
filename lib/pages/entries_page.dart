@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/supabase_service.dart';
+import '../data/tax_form_value.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/tax_fields.dart';
 
 class EntriesPage extends StatefulWidget {
   const EntriesPage({super.key});
@@ -33,12 +35,14 @@ class _EntriesPageState extends State<EntriesPage> {
 
   final TextEditingController _descController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _taxRateController = TextEditingController();
   final TextEditingController _customCategoryController =
       TextEditingController();
 
   DateTime _selectedDate = DateTime.now();
   String _paymentMethod = 'cash';
   String _category = 'service';
+  String _taxInclusionType = TaxFormValue.inclusive;
 
   @override
   void initState() {
@@ -50,6 +54,7 @@ class _EntriesPageState extends State<EntriesPage> {
   void dispose() {
     _descController.dispose();
     _amountController.dispose();
+    _taxRateController.dispose();
     _customCategoryController.dispose();
     super.dispose();
   }
@@ -771,6 +776,8 @@ class _EntriesPageState extends State<EntriesPage> {
 
     _descController.clear();
     _amountController.clear();
+    _taxRateController.clear();
+    _taxInclusionType = TaxFormValue.inclusive;
     _customCategoryController.clear();
     _selectedDate = DateTime.now();
     _paymentMethod = 'cash';
@@ -934,6 +941,16 @@ class _EntriesPageState extends State<EntriesPage> {
                           },
                         ),
                         const SizedBox(height: 16),
+                        TaxFields(
+                          amountController: _amountController,
+                          rateController: _taxRateController,
+                          inclusionType: _taxInclusionType,
+                          onInclusionTypeChanged: (value) => setStateDialog(
+                            () => _taxInclusionType = value,
+                          ),
+                          date: _selectedDate,
+                        ),
+                        const SizedBox(height: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -971,15 +988,13 @@ class _EntriesPageState extends State<EntriesPage> {
                             ElevatedButton(
                               onPressed: () async {
                                 final description = _descController.text.trim();
-                                final amount = double.tryParse(
-                                  _amountController.text
-                                      .trim()
-                                      .replaceAll(',', '.'),
+                                final value = TaxFormValue.resolve(
+                                  amountText: _amountController.text,
+                                  rateText: _taxRateController.text,
+                                  inclusionType: _taxInclusionType,
                                 );
 
-                                if (description.isEmpty ||
-                                    amount == null ||
-                                    amount <= 0) {
+                                if (description.isEmpty || value == null) {
                                   _showMessage(
                                     t.translate('invalid_data'),
                                     error: true,
@@ -1005,7 +1020,10 @@ class _EntriesPageState extends State<EntriesPage> {
                                   await SupabaseService.instance.addEntry({
                                     'date': _selectedDate.toIso8601String(),
                                     'description': description,
-                                    'amount': amount,
+                                    'amount': value.amount,
+                                    'tax_amount': value.taxAmount,
+                                    'tax_rate': value.taxRate,
+                                    'tax_inclusion_type': value.inclusionType,
                                     'category': resolvedCategory,
                                     'payment_method': _paymentMethod,
                                   });
@@ -1056,7 +1074,9 @@ class _EntriesPageState extends State<EntriesPage> {
     }
 
     _descController.text = (entry['description'] ?? '').toString();
-    _amountController.text = (entry['amount'] ?? '').toString();
+    _amountController.text = TaxFormValue.editableAmount(entry);
+    _taxRateController.text = TaxFormValue.editableRate(entry);
+    _taxInclusionType = TaxFormValue.editableInclusionType(entry);
     _customCategoryController.clear();
     _selectedDate =
         DateTime.tryParse((entry['date'] ?? '').toString()) ?? DateTime.now();
@@ -1162,6 +1182,17 @@ class _EntriesPageState extends State<EntriesPage> {
                           },
                         ),
                         const SizedBox(height: 16),
+                        TaxFields(
+                          amountController: _amountController,
+                          rateController: _taxRateController,
+                          inclusionType: _taxInclusionType,
+                          onInclusionTypeChanged: (value) => setStateDialog(
+                            () => _taxInclusionType = value,
+                          ),
+                          date: _selectedDate,
+                          existing: entry,
+                        ),
+                        const SizedBox(height: 16),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -1199,15 +1230,14 @@ class _EntriesPageState extends State<EntriesPage> {
                             ElevatedButton(
                               onPressed: () async {
                                 final description = _descController.text.trim();
-                                final amount = double.tryParse(
-                                  _amountController.text
-                                      .trim()
-                                      .replaceAll(',', '.'),
+                                final value = TaxFormValue.resolve(
+                                  amountText: _amountController.text,
+                                  rateText: _taxRateController.text,
+                                  inclusionType: _taxInclusionType,
+                                  existing: entry,
                                 );
 
-                                if (description.isEmpty ||
-                                    amount == null ||
-                                    amount <= 0) {
+                                if (description.isEmpty || value == null) {
                                   _showMessage(
                                     t.translate('invalid_data'),
                                     error: true,
@@ -1233,7 +1263,10 @@ class _EntriesPageState extends State<EntriesPage> {
                                       'entry_date':
                                           _selectedDate.toIso8601String(),
                                       'description': description,
-                                      'amount': amount,
+                                      'amount': value.amount,
+                                      'tax_amount': value.taxAmount,
+                                      'tax_rate': value.taxRate,
+                                      'tax_inclusion_type': value.inclusionType,
                                       'category': _category,
                                       'payment_method': _paymentMethod,
                                     },
@@ -1333,6 +1366,7 @@ class _EntriesPageState extends State<EntriesPage> {
       _normalizeCategoryForUi(entry['category'] ?? 'service'),
     );
     final isClosed = _isClosedMonth(entry['date']);
+    final recordedTax = TaxFields.recordedTax(context, entry);
 
     return Card(
       elevation: 0,
@@ -1354,7 +1388,12 @@ class _EntriesPageState extends State<EntriesPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              '$date • $category • $paymentMethod',
+              [
+                date,
+                category,
+                paymentMethod,
+                if (recordedTax != null) recordedTax,
+              ].join(' • '),
               style: TextStyle(
                 fontSize: 13,
                 color: Colors.grey.shade700,

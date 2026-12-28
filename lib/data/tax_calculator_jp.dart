@@ -207,7 +207,8 @@ class TaxCalculatorJP {
     for (final row in entries) {
       final tax = _num(row['tax_amount']);
       if (tax <= 0) {
-        withoutTax++;
+        // Taxa 0% informada é isenção, não falta de dado.
+        if (row['tax_rate'] == null) withoutTax++;
         continue;
       }
       salesTax += tax;
