@@ -1,38 +1,20 @@
-const CACHE_NAME = 'autonomo-app-v1';
-const ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/flutter_bootstrap.js',
-  '/main.dart.js',
-  '/assets/AssetManifest.json',
-  '/assets/FontManifest.json',
-  '/icons/Icon-192.png',
-  '/icons/Icon-512.png'
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS);
-    })
-  );
-});
+// Este arquivo só desativa o service worker antigo, que guardava uma cópia do
+// app e continuava mostrando a versão velha depois de cada publicação.
+// Não apague: os navegadores que já o instalaram precisam baixar esta versão.
+self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((key) => key.startsWith('autonomo-app-')).map((key) => caches.delete(key))
       );
-    })
-  );
-});
-
-self.addEventListener('fetch', (event) => {
-  event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request);
-    })
+      await self.clients.claim();
+      const clients = await self.clients.matchAll({ type: 'window' });
+      await self.registration.unregister();
+      // Recarrega uma única vez para abrir a versão atual.
+      clients.forEach((client) => client.navigate(client.url).catch(() => {}));
+    })()
   );
 });
