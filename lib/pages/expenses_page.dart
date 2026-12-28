@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/tax_calculator_jp.dart';
 import '../data/supabase_service.dart';
 import '../l10n/app_localizations.dart';
 
@@ -1000,6 +1001,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
   String _calculateOcrTaxRate({
     required dynamic amountValue,
     required dynamic taxAmountValue,
+    DateTime? date,
   }) {
     final amount = _parseDouble(amountValue);
     final taxAmount = _parseDouble(taxAmountValue);
@@ -1013,6 +1015,12 @@ class _ExpensesPageState extends State<ExpensesPage> {
 
     final rate = (taxAmount / taxableBase) * 100;
     if (rate <= 0) return '';
+
+    // Em valores baixos o arredondamento do iene distorce o 1% (¥2 em ¥250).
+    if (rate < 3 &&
+        TaxCalculatorJP.isFoodRateCutActive(date ?? _selectedDate)) {
+      return '1';
+    }
 
     if ((rate - rate.roundToDouble()).abs() < 0.15) {
       return rate.round().toString();
@@ -1047,6 +1055,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
       final ocrTaxRate = _calculateOcrTaxRate(
         amountValue: row['ocr_amount'],
         taxAmountValue: row['ocr_tax_amount'],
+        date: ocrDate,
       );
       final ocrCategory = _normalizeOcrCategorySuggestion(
         row['ocr_category_suggestion'],
@@ -1294,7 +1303,13 @@ class _ExpensesPageState extends State<ExpensesPage> {
   }
 
   Widget _quickTaxRateButtons(StateSetter setStateDialog) {
-    const rates = ['0', '8', '10'];
+    // Alimentos e bebidas: 1% de 01/04/2027 a 31/03/2029; 8% segue para jornais.
+    final rates = [
+      '0',
+      if (TaxCalculatorJP.isFoodRateCutActive(_selectedDate)) '1',
+      '8',
+      '10',
+    ];
 
     return Wrap(
       spacing: 8,

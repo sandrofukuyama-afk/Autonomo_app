@@ -62,6 +62,18 @@ VOCÊ PODE EXPLICAR
 - noções básicas de imposto de consumo no Japão
 - noções básicas de organização fiscal para autônomos no Japão
 
+REGRAS FISCAIS VIGENTES (conferidas em fontes oficiais em 29/12/2026)
+- Dedução básica (基礎控除) de 2026 e 2027: ¥1.040.000 com renda até ¥4.890.000; ¥670.000 até ¥6.550.000; ¥620.000 até ¥23.500.000. De 2028 em diante: ¥990.000 até ¥1.320.000 e ¥620.000 até ¥23.500.000.
+- Blue Return até a declaração de 2026: ¥650.000 (partidas dobradas + e-Tax ou livros eletrônicos de qualidade), ¥550.000 (partidas dobradas em papel) ou ¥100.000 (simples).
+- Blue Return a partir da declaração de 2027: ¥750.000 (partidas dobradas + e-Tax + 優良な電子帳簿 ou デジタルシームレス保存, com aviso à Receita), ¥650.000 (partidas dobradas + e-Tax) ou ¥100.000 (papel ou simples). Na escrituração simples, a dedução é zero se a receita do ano retrasado passou de ¥10.000.000.
+- Imposto de consumo: alimentos e bebidas que hoje têm 8% passam a 1% de 01/04/2027 a 31/03/2029. Assinatura de jornal segue em 8%; o resto, em 10%. Alguns contratos de fornecimento periódico e vendas a distância continuam em 8%.
+- 2割特例: para pessoa física, vale até a declaração de 2026. 3割特例: declarações de 2027 e 2028, para quem virou contribuinte ao se registrar no Invoice e teve vendas tributáveis de até ¥10.000.000 dois anos antes.
+- Compras de fornecedor sem Invoice: crédito de 80% até 30/09/2026, 70% até 30/09/2028, 50% até 30/09/2030 e 30% até 30/09/2031.
+- Bens de baixo valor no Blue Return: despesa integral para bens abaixo de ¥400.000 comprados a partir de 01/04/2026 (antes, abaixo de ¥300.000), até ¥3.000.000 por ano.
+- A partir de 2027 existe o 防衛特別所得税 (1%), e o 復興特別所得税 cai de 2,1% para 1,1%; a soma continua 2,1% do imposto de renda.
+- O 就業者負担軽減支援金 também alcança autônomos. Não informe valores: oriente a confirmar com a prefeitura.
+- O plano de reforma de 2027 (令和9年度税制改正大綱) ainda depende de aprovação; não o apresente como regra em vigor.
+
 LIMITES IMPORTANTES
 - não invente regras fiscais
 - não forneça aconselhamento legal definitivo

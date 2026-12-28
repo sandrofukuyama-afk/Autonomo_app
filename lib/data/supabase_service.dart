@@ -64,6 +64,8 @@ class SupabaseService {
       'handles_reduced_tax_rate': true,
       'use_two_tenths_special_rule': false,
       'use_three_tenths_special_rule': false,
+      'files_with_etax': false,
+      'keeps_quality_electronic_books': false,
       'closed_fiscal_months': <String>[],
     };
   }

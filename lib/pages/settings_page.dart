@@ -52,6 +52,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _handlesReducedTaxRate = true;
   bool _useTwoTenthsSpecialRule = false;
   bool _useThreeTenthsSpecialRule = false;
+  bool _filesWithEtax = false;
+  bool _keepsQualityElectronicBooks = false;
   List<String> _closedFiscalMonths = [];
 
   // SMTP fields
@@ -158,7 +160,13 @@ class _SettingsPageState extends State<SettingsPage> {
         'invoice_number': 'Número do Invoice',
         'handles_reduced_tax_rate': 'Usa taxa reduzida',
         'handles_reduced_tax_rate_helper':
-            'Mostra que o negócio opera com itens sujeitos a alíquota reduzida.',
+            'Mostra que o negócio opera com itens sujeitos a alíquota reduzida. Alimentos e bebidas: 1% de 01/04/2027 a 31/03/2029.',
+        'files_with_etax': 'Declaração pelo e-Tax',
+        'files_with_etax_helper':
+            'Marque se envia a declaração pela internet, dentro do prazo. A partir da declaração de 2027, quem entrega em papel deduz no máximo ¥100.000.',
+        'quality_electronic_books': 'Livros eletrônicos de qualidade (優良な電子帳簿)',
+        'quality_electronic_books_helper':
+            'Marque só se cumpre as regras de 優良な電子帳簿 ou デジタルシームレス保存 e entrega o aviso à Receita. Com e-Tax, a dedução sobe para ¥750.000 a partir de 2027. Usar este app, por si só, não cumpre essa exigência.',
         'use_three_tenths_special_rule': 'Usar regra especial 3/10 (3割特例)',
         'use_three_tenths_special_rule_helper':
             'Para pessoa física que passou de isenta a contribuinte. Vale nas declarações de 2027 e 2028 (令和9年・10年分).',
@@ -261,7 +269,13 @@ class _SettingsPageState extends State<SettingsPage> {
         'invoice_number': 'Invoice number',
         'handles_reduced_tax_rate': 'Uses reduced tax rate',
         'handles_reduced_tax_rate_helper':
-            'Indicates that the business handles items subject to reduced tax rates.',
+            'Indicates that the business handles items subject to reduced tax rates. Food and drinks: 1% from 2027-04-01 to 2029-03-31.',
+        'files_with_etax': 'Files with e-Tax',
+        'files_with_etax_helper':
+            'Turn on if you file online by the deadline. From the 2027 return, paper filers can deduct at most ¥100,000.',
+        'quality_electronic_books': 'Quality electronic books (優良な電子帳簿)',
+        'quality_electronic_books_helper':
+            'Turn on only if you meet the 優良な電子帳簿 or デジタルシームレス保存 rules and submit the notice to the tax office. With e-Tax, the deduction rises to ¥750,000 from 2027. Using this app does not by itself meet the requirement.',
         'use_three_tenths_special_rule': 'Use special 3/10 rule (3割特例)',
         'use_three_tenths_special_rule_helper':
             'For individuals who moved from tax-exempt to taxable. Valid for the 2027 and 2028 returns (令和9・10年分).',
@@ -355,7 +369,13 @@ class _SettingsPageState extends State<SettingsPage> {
         'invoice_number': 'インボイス番号',
         'handles_reduced_tax_rate': '軽減税率を扱う',
         'handles_reduced_tax_rate_helper':
-            '軽減税率対象の商品・サービスを扱う場合に有効にします。',
+            '軽減税率対象の商品・サービスを扱う場合に有効にします。飲食料品は令和9年4月1日から令和11年3月31日まで1%です。',
+        'files_with_etax': 'e-Taxで申告する',
+        'files_with_etax_helper':
+            '期限内にe-Taxで申告する場合に有効にしてください。令和9年分以後、書面申告の控除額は最高10万円です。',
+        'quality_electronic_books': '優良な電子帳簿・デジタルシームレス保存',
+        'quality_electronic_books_helper':
+            '要件を満たし、税務署へ届出書を提出する場合のみ有効にしてください。e-Taxと併せて令和9年分から最高75万円の控除になります。このアプリの利用だけでは要件を満たしません。',
         'use_three_tenths_special_rule': '3割特例を使う',
         'use_three_tenths_special_rule_helper':
             '免税事業者から課税事業者になった個人事業者が対象。令和9年分・令和10年分の申告で適用できます。',
@@ -453,7 +473,13 @@ class _SettingsPageState extends State<SettingsPage> {
         'invoice_number': 'Número de Invoice',
         'handles_reduced_tax_rate': 'Usa tasa reducida',
         'handles_reduced_tax_rate_helper':
-            'Indica que el negocio maneja artículos sujetos a tasa reducida.',
+            'Indica que el negocio maneja artículos sujetos a tasa reducida. Alimentos y bebidas: 1% del 01/04/2027 al 31/03/2029.',
+        'files_with_etax': 'Declaración por e-Tax',
+        'files_with_etax_helper':
+            'Actívelo si envía la declaración por internet dentro del plazo. Desde la declaración de 2027, quien la entrega en papel deduce como máximo ¥100.000.',
+        'quality_electronic_books': 'Libros electrónicos de calidad (優良な電子帳簿)',
+        'quality_electronic_books_helper':
+            'Actívelo solo si cumple las reglas de 優良な電子帳簿 o デジタルシームレス保存 y presenta el aviso a la oficina tributaria. Con e-Tax, la deducción sube a ¥750.000 desde 2027. Usar esta app no basta para cumplir el requisito.',
         'use_three_tenths_special_rule': 'Usar regla especial 3/10 (3割特例)',
         'use_three_tenths_special_rule_helper':
             'Para personas físicas que pasaron de exentas a contribuyentes. Vale para las declaraciones de 2027 y 2028 (令和9・10年分).',
@@ -631,6 +657,9 @@ class _SettingsPageState extends State<SettingsPage> {
           (data['use_two_tenths_special_rule'] ?? false) == true;
       _useThreeTenthsSpecialRule =
           (data['use_three_tenths_special_rule'] ?? false) == true;
+      _filesWithEtax = data['files_with_etax'] == true;
+      _keepsQualityElectronicBooks =
+          data['keeps_quality_electronic_books'] == true;
 
       // SMTP
       _smtpEnabled = (data['smtp_enabled'] ?? false) == true;
@@ -860,6 +889,8 @@ class _SettingsPageState extends State<SettingsPage> {
         'use_three_tenths_special_rule':
             _isTaxable ? _useThreeTenthsSpecialRule : false,
         'bookkeeping_method': _bookkeepingMethod,
+        'files_with_etax': _filesWithEtax,
+        'keeps_quality_electronic_books': _keepsQualityElectronicBooks,
         'fiscal_notes': _fiscalNotes.text.trim().isEmpty
             ? null
             : _fiscalNotes.text.trim(),
@@ -1276,6 +1307,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   setState(() => _bookkeepingMethod = value);
                 },
               ),
+              if (_filingType == 'blue_return' &&
+                  _bookkeepingMethod == 'double_entry') ...[
+                _switchTile(
+                  context,
+                  t,
+                  titleKey: 'files_with_etax',
+                  helperKey: 'files_with_etax_helper',
+                  value: _filesWithEtax,
+                  onChanged: (value) {
+                    setState(() => _filesWithEtax = value);
+                  },
+                ),
+                _switchTile(
+                  context,
+                  t,
+                  titleKey: 'quality_electronic_books',
+                  helperKey: 'quality_electronic_books_helper',
+                  value: _keepsQualityElectronicBooks,
+                  onChanged: (value) {
+                    setState(() => _keepsQualityElectronicBooks = value);
+                  },
+                ),
+              ],
               _field(
                 t,
                 labelKey: 'business_type',

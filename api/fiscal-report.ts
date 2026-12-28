@@ -46,6 +46,10 @@ type ReportBody = {
   companyId?: string;
   filingType?: string;
   blueReturn?: boolean;
+  doubleEntry?: boolean;
+  eTax?: boolean;
+  qualityElectronicBooks?: boolean;
+  revenueTwoYearsBefore?: number;
 };
 
 type MonthlySummary = {
@@ -207,9 +211,15 @@ function getBasicDeduction(year: number, totalIncome: number): number {
   return 620000 + bonus;
 }
 
-// Dedução especial do Blue Return: máx. 750.000 a partir de 2027 (令和9年分) (com condições, ex.: e-Tax).
-function getBlueReturnDeduction(year: number): number {
-  return year >= 2027 ? 750000 : 650000;
+// Dedução especial do Blue Return (mesma regra de TaxCalculatorJP.blueReturnDeductionFor).
+function getBlueReturnDeduction(year: number, body: ReportBody): number {
+  if (year <= 2026) {
+    if (!body.doubleEntry) return 100000;
+    return body.eTax || body.qualityElectronicBooks ? 650000 : 550000;
+  }
+  if (!body.doubleEntry) return Number(body.revenueTwoYearsBefore ?? 0) > 10000000 ? 0 : 100000;
+  if (!body.eTax) return 100000;
+  return body.qualityElectronicBooks ? 750000 : 650000;
 }
 
 // 経過措置: parcela do imposto de consumo creditável em compras de fornecedores
@@ -251,7 +261,8 @@ function estimateIncomeTax(taxableIncome: number): number {
     tax = taxableIncome * 0.45 - 4796000;
   }
 
-  return Math.max(0, Math.round(tax));
+  // 2,1% de adicional: 復興特別所得税 e, a partir de 2027, 防衛特別所得税.
+  return Math.max(0, Math.floor((Math.round(tax) * 1021) / 1000));
 }
 
 async function fetchSupabaseRows<T>(
@@ -461,6 +472,7 @@ async function buildPdf(
   expenses: ExpenseRow[],
   year: number,
   filingType: 'blue_return' | 'white_return',
+  body: ReportBody,
 ): Promise<Uint8Array> {
   const doc = new PDFDocument({ size: 'A4', margin: PAGE_MARGIN });
   const chunks: Uint8Array[] = [];
@@ -500,7 +512,7 @@ async function buildPdf(
 
   const businessProfit = totalEntries - totalFiscalExpenses;
   const blueReturnDeduction =
-    filingType === 'blue_return' ? getBlueReturnDeduction(year) : 0;
+    filingType === 'blue_return' ? getBlueReturnDeduction(year, body) : 0;
   const incomeAfterBlue = Math.max(0, businessProfit - blueReturnDeduction);
   const basicDeduction = getBasicDeduction(year, incomeAfterBlue);
   const taxableIncome = Math.max(0, incomeAfterBlue - basicDeduction);
@@ -968,7 +980,7 @@ export default {
         );
       }
 
-      const pdf = await buildPdf(entries, expenses, year, effectiveFilingType);
+      const pdf = await buildPdf(entries, expenses, year, effectiveFilingType, body);
       const fileName = `autonomo_fiscal_${year}.pdf`;
 
       return new Response(Buffer.from(pdf), {

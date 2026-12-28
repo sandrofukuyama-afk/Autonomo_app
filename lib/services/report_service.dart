@@ -8,6 +8,8 @@ import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/auth_service.dart';
+import '../data/tax_calculator_jp.dart';
+import 'fiscal_estimate_service.dart';
 
 class ReportService {
   ReportService._private();
@@ -28,6 +30,7 @@ class ReportService {
     double? deductibleExpenses,
     double? nonDeductibleExpenses,
     double? estimatedTaxImpact,
+    FiscalEstimate? estimate,
   }) async {
     final companyId = await AuthService.instance.getCurrentCompanyId();
     final settings = await _loadAppSettings(companyId);
@@ -45,6 +48,7 @@ class ReportService {
       deductibleExpenses: deductibleExpenses,
       nonDeductibleExpenses: nonDeductibleExpenses,
       estimatedTaxImpact: estimatedTaxImpact,
+      estimate: estimate,
       settings: settings,
       monthlySummary: monthlySummary,
     );
@@ -218,9 +222,13 @@ class ReportService {
 
     final profit = totalEntries - totalExpenses;
 
-    final nationalTax = _estimateNationalTax(profit);
-    final residentTax = _estimateResidentTax(profit);
-    final totalTax = nationalTax + residentTax;
+    final estimate = await FiscalEstimateService.estimate(
+      year: year,
+      profit: profit,
+    );
+    final nationalTax = estimate.incomeTax.nationalTax.toDouble();
+    final residentTax = estimate.incomeTax.residentTax.toDouble();
+    final totalTax = estimate.incomeTax.totalTax.toDouble();
     final estimatedTaxImpact = _estimateTaxImpact(deductibleExpenses);
 
     final pdfBytes = await _buildFiscalPdfBytes(
@@ -235,6 +243,7 @@ class ReportService {
       deductibleExpenses: deductibleExpenses,
       nonDeductibleExpenses: nonDeductibleExpenses,
       estimatedTaxImpact: estimatedTaxImpact,
+      estimate: estimate,
       settings: settings,
       monthlySummary: monthlySummary,
     );
@@ -329,10 +338,12 @@ class ReportService {
     double? deductibleExpenses,
     double? nonDeductibleExpenses,
     double? estimatedTaxImpact,
+    FiscalEstimate? estimate,
     Map<String, dynamic>? settings,
     List<Map<String, dynamic>> monthlySummary = const [],
   }) async {
     final pdf = pw.Document();
+    final consumption = estimate?.consumptionTax;
 
     final fullName = (settings?['full_name'] ?? '').toString().trim();
     final displayName = (settings?['display_name'] ?? '').toString().trim();
@@ -442,10 +453,67 @@ class ReportService {
             pw.SizedBox(height: 24),
             _sectionTitle('Estimativa de imposto'),
             pw.SizedBox(height: 10),
+            if (estimate != null) ...[
+              _row(
+                'Dedução Blue Return',
+                _yen(estimate.incomeTax.blueReturnDeduction.toDouble()),
+              ),
+              _row(
+                'Dedução básica',
+                _yen(estimate.incomeTax.basicDeduction.toDouble()),
+              ),
+              _row(
+                'Base tributável (renda)',
+                _yen(estimate.incomeTax.taxableIncome.toDouble()),
+              ),
+            ],
             _row('Income Tax', _yen(nationalTax)),
             _row('Resident Tax', _yen(residentTax)),
             pw.Divider(),
             _row('Total estimado', _yen(totalTax), bold: true),
+            if (consumption != null) ...[
+              pw.SizedBox(height: 24),
+              _sectionTitle('Imposto de consumo'),
+              pw.SizedBox(height: 10),
+              _row(
+                'Método',
+                switch (consumption.method) {
+                  ConsumptionTaxMethodJP.general => 'Geral',
+                  ConsumptionTaxMethodJP.twoTenths => 'Regra especial 2/10',
+                  ConsumptionTaxMethodJP.threeTenths => 'Regra especial 3/10',
+                },
+              ),
+              _row('Imposto nas vendas', _yen(consumption.salesTax.toDouble())),
+              if (consumption.method == ConsumptionTaxMethodJP.general)
+                _row(
+                  'Crédito nas compras',
+                  _yen(consumption.creditableTax.toDouble()),
+                ),
+              _row(
+                consumption.payable < 0
+                    ? 'Possível restituição'
+                    : 'A pagar (estimado)',
+                _yen(consumption.payable.abs().toDouble()),
+                bold: true,
+              ),
+              if (consumption.entriesWithoutTax > 0)
+                _row(
+                  'Entradas sem imposto informado',
+                  consumption.entriesWithoutTax.toString(),
+                ),
+            ],
+            pw.SizedBox(height: 16),
+            if (estimate != null && estimate.possibleAssetsCount > 0)
+              pw.Text(
+                'Atenção: ${estimate.possibleAssetsCount} compra(s) de valor '
+                'alto podem exigir depreciação em vez de lançamento integral.',
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+            pw.Text(
+              'Estimativa. Não inclui seguro social, dependentes nem outras '
+              'deduções pessoais. Confirme com um contador.',
+              style: const pw.TextStyle(fontSize: 10),
+            ),
           ];
         },
       ),
@@ -579,23 +647,6 @@ class ReportService {
     if (value == null) return 0;
     if (value is num) return value.toDouble();
     return double.tryParse(value.toString()) ?? 0;
-  }
-
-  double _estimateNationalTax(double profit) {
-    if (profit <= 0) return 0;
-
-    if (profit <= 1950000) return profit * 0.05;
-    if (profit <= 3300000) return (profit * 0.10) - 97500;
-    if (profit <= 6950000) return (profit * 0.20) - 427500;
-    if (profit <= 9000000) return (profit * 0.23) - 636000;
-    if (profit <= 18000000) return (profit * 0.33) - 1536000;
-    if (profit <= 40000000) return (profit * 0.40) - 2796000;
-    return (profit * 0.45) - 4796000;
-  }
-
-  double _estimateResidentTax(double profit) {
-    if (profit <= 0) return 0;
-    return profit * 0.10;
   }
 
   double _estimateTaxImpact(double deductibleExpenses) {

@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/auth_service.dart';
 import '../data/supabase_service.dart';
-import '../data/tax_calculator_jp.dart';
+import '../services/fiscal_estimate_service.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_update_service.dart';
 import 'entries_page.dart';
@@ -356,14 +356,11 @@ class _HomePageState extends State<HomePage> {
     }
 
     final double annualProfit = entriesTotal - expensesTotal;
-    final double taxableAnnualProfit = annualProfit > 0 ? annualProfit : 0.0;
-    final double annualEstimatedTax =
-        _estimateNationalTax((taxableAnnualProfit -
-                    TaxCalculatorJP.basicDeductionFor(
-                        year, taxableAnnualProfit.round()))
-                .clamp(0.0, double.infinity)
-                .toDouble()) +
-            _estimateResidentTax(taxableAnnualProfit);
+    final estimate = await FiscalEstimateService.estimate(
+      year: year,
+      profit: annualProfit,
+    );
+    final double annualEstimatedTax = estimate.incomeTax.totalTax.toDouble();
 
     final yearPrefix = '$year-';
     final int closedCount = _closedFiscalMonths
@@ -383,23 +380,6 @@ class _HomePageState extends State<HomePage> {
     if (value == null) return 0;
     if (value is num) return value.toDouble();
     return double.tryParse(value.toString()) ?? 0;
-  }
-
-  double _estimateNationalTax(double profit) {
-    if (profit <= 0) return 0;
-
-    if (profit <= 1950000) return profit * 0.05;
-    if (profit <= 3300000) return (profit * 0.10) - 97500;
-    if (profit <= 6950000) return (profit * 0.20) - 427500;
-    if (profit <= 9000000) return (profit * 0.23) - 636000;
-    if (profit <= 18000000) return (profit * 0.33) - 1536000;
-    if (profit <= 40000000) return (profit * 0.40) - 2796000;
-    return (profit * 0.45) - 4796000;
-  }
-
-  double _estimateResidentTax(double profit) {
-    if (profit <= 0) return 0;
-    return profit * 0.10;
   }
 
   String _formatYen(double value) {

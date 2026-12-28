@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/supabase_service.dart';
+import '../data/tax_calculator_jp.dart';
 import '../l10n/app_localizations.dart';
+import '../services/fiscal_estimate_service.dart';
 import '../services/report_service.dart';
 
 class ReportsPage extends StatefulWidget {
@@ -74,9 +76,6 @@ class _ReportsPageState extends State<ReportsPage> {
     final snapshotMap = await _loadSnapshotsForRange(start, end);
     double totalEntries = 0;
     double totalExpenses = 0;
-    double nationalTax = 0;
-    double residentTax = 0;
-    double totalTax = 0;
     final consumedMonths = <String>{};
 
     for (DateTime cursor = DateTime(start.year, start.month, 1);
@@ -87,9 +86,6 @@ class _ReportsPageState extends State<ReportsPage> {
       if (_closedFiscalMonths.contains(monthKey) && snapshot != null) {
         totalEntries += _num(snapshot['total_entries']);
         totalExpenses += _num(snapshot['total_expenses']);
-        nationalTax += _num(snapshot['estimated_national_tax']);
-        residentTax += _num(snapshot['estimated_resident_tax']);
-        totalTax += _num(snapshot['estimated_total_tax']);
         consumedMonths.add(monthKey);
       }
     }
@@ -120,31 +116,20 @@ class _ReportsPageState extends State<ReportsPage> {
 
     final profit = totalEntries - totalExpenses;
 
-    if (consumedMonths.isEmpty) {
-      final taxableProfit = profit > 0 ? profit : 0.0;
-      nationalTax = taxableProfit * 0.10;
-      residentTax = taxableProfit * 0.10;
-      totalTax = nationalTax + residentTax;
-    } else {
-      final openProfit = profit - snapshotMap.entries
-          .where((entry) => consumedMonths.contains(entry.key))
-          .fold<double>(0, (sum, entry) => sum + (_num(entry.value['total_entries']) - _num(entry.value['total_expenses'])));
-      if (openProfit > 0) {
-        nationalTax += openProfit * 0.10;
-        residentTax += openProfit * 0.10;
-        totalTax = nationalTax + residentTax;
-      } else {
-        totalTax = nationalTax + residentTax;
-      }
-    }
+    // Imposto de renda é anual: calcula sobre o lucro do período inteiro.
+    final estimate = await FiscalEstimateService.estimate(
+      year: _period == 'year' ? _year : end.year,
+      profit: profit,
+    );
 
     return {
       'entries': totalEntries,
       'expenses': totalExpenses,
       'profit': profit,
-      'nationalTax': nationalTax,
-      'residentTax': residentTax,
-      'totalTax': totalTax,
+      'nationalTax': estimate.incomeTax.nationalTax.toDouble(),
+      'residentTax': estimate.incomeTax.residentTax.toDouble(),
+      'totalTax': estimate.incomeTax.totalTax.toDouble(),
+      'estimate': estimate,
     };
   }
 
@@ -552,7 +537,111 @@ class _ReportsPageState extends State<ReportsPage> {
             _yen((data['totalTax'] as num).toDouble()),
             isTotal: true,
           ),
+          ..._estimateDetails(context, data['estimate'] as FiscalEstimate),
         ],
+      ),
+    );
+  }
+
+  List<Widget> _estimateDetails(BuildContext context, FiscalEstimate estimate) {
+    final income = estimate.incomeTax;
+    // Os lançamentos do imposto de consumo são do ano fiscal, não de 12 meses.
+    final consumption = _period == 'year' ? estimate.consumptionTax : null;
+    final methodSuffix = switch (consumption?.method) {
+      ConsumptionTaxMethodJP.twoTenths => ' (2割特例)',
+      ConsumptionTaxMethodJP.threeTenths => ' (3割特例)',
+      _ => '',
+    };
+
+    return [
+      const Divider(height: 22),
+      _taxRow(
+        _tr(
+          context,
+          'blue_return_deduction',
+          'Dedução Blue Return',
+          'Blue Return deduction',
+          '青色申告特別控除',
+          'Deducción Blue Return',
+        ),
+        _yen(income.blueReturnDeduction.toDouble()),
+      ),
+      const SizedBox(height: 8),
+      _taxRow(
+        _tr(
+          context,
+          'basic_deduction',
+          'Dedução básica',
+          'Basic deduction',
+          '基礎控除',
+          'Deducción básica',
+        ),
+        _yen(income.basicDeduction.toDouble()),
+      ),
+      if (consumption != null) ...[
+        const Divider(height: 22),
+        _taxRow(
+          consumption.payable < 0
+              ? _tr(
+                  context,
+                  'consumption_tax_refund',
+                  'Imposto de consumo: possível restituição',
+                  'Consumption tax: possible refund',
+                  '消費税：還付見込み',
+                  'Impuesto al consumo: posible devolución',
+                )
+              : _tr(
+                  context,
+                  'consumption_tax_payable',
+                  'Imposto de consumo a pagar',
+                  'Consumption tax payable',
+                  '消費税の納付見込み',
+                  'Impuesto al consumo por pagar',
+                ),
+          '${_yen(consumption.payable.abs().toDouble())}$methodSuffix',
+        ),
+        if (consumption.entriesWithoutTax > 0)
+          _estimateNote(
+            '${_tr(
+              context,
+              'entries_without_tax',
+              'Entradas sem imposto informado, fora deste cálculo',
+              'Income entries without tax, not included here',
+              '税額未入力のため計算に含まれない売上',
+              'Ingresos sin impuesto informado, fuera de este cálculo',
+            )}: ${consumption.entriesWithoutTax}',
+          ),
+      ],
+      if (_period == 'year' && estimate.possibleAssetsCount > 0)
+        _estimateNote(
+          '${_tr(
+            context,
+            'possible_assets',
+            'Compras de valor alto que podem exigir depreciação (減価償却)',
+            'High-value purchases that may require depreciation (減価償却)',
+            '減価償却が必要な可能性がある高額な支出',
+            'Compras de alto valor que pueden requerir depreciación (減価償却)',
+          )}: ${estimate.possibleAssetsCount}',
+        ),
+      _estimateNote(
+        _tr(
+          context,
+          'estimate_disclaimer',
+          'Estimativa. Não inclui seguro social, dependentes nem outras deduções pessoais.',
+          'Estimate. Excludes social insurance, dependents and other personal deductions.',
+          '概算です。社会保険料控除、扶養控除などの所得控除は含みません。',
+          'Estimación. No incluye seguro social, dependientes ni otras deducciones personales.',
+        ),
+      ),
+    ];
+  }
+
+  Widget _estimateNote(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
       ),
     );
   }
@@ -693,6 +782,7 @@ class _ReportsPageState extends State<ReportsPage> {
       nationalTax: data['nationalTax'],
       residentTax: data['residentTax'],
       totalTax: data['totalTax'],
+      estimate: data['estimate'] as FiscalEstimate,
     );
   }
 
