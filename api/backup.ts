@@ -3,13 +3,24 @@ import { gzipSync } from 'zlib'
 
 const SUPABASE_URL = process.env.SUPABASE_URL!
 const SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY!
-const CRON_SECRET = process.env.CRON_SECRET!
+const CRON_SECRET = process.env.CRON_SECRET || ''
 const BUCKET = process.env.BACKUP_BUCKET || 'system_backups'
 const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 30)
 
 export default async function handler(req: any, res: any) {
 
-  if (req.query.secret !== CRON_SECRET) {
+  // Sem o segredo configurado, recusa tudo em vez de deixar o endpoint aberto.
+  if (!CRON_SECRET) {
+    return res.status(500).json({ error: 'server_not_configured' })
+  }
+
+  // O cron da Vercel envia "Authorization: Bearer <CRON_SECRET>".
+  // ?secret= continua aceito para chamadas manuais.
+  const authorized =
+    req.headers.authorization === `Bearer ${CRON_SECRET}` ||
+    req.query.secret === CRON_SECRET
+
+  if (!authorized) {
     return res.status(401).json({ error: 'unauthorized' })
   }
 
@@ -29,9 +40,10 @@ export default async function handler(req: any, res: any) {
     }
 
     // buscar empresas
-    const { data: companies } = await supabase
+    const { data: companies, error: companiesError } = await supabase
       .from('companies')
       .select('id')
+    if (companiesError) throw new Error(companiesError.message)
 
     const results: any[] = []
 
@@ -48,6 +60,10 @@ export default async function handler(req: any, res: any) {
           supabase.from('monthly_fiscal_snapshots').select('*').eq('company_id', company_id)
         ])
 
+      // Qualquer falha interrompe antes da limpeza, para não perder os backups antigos.
+      const failed = [entries, expenses, receipts, settings, snapshots].find(r => r.error)
+      if (failed?.error) throw new Error(failed.error.message)
+
       const payload = {
         generated_at: new Date().toISOString(),
         company_id,
@@ -63,12 +79,13 @@ export default async function handler(req: any, res: any) {
 
       const filename = `${company_id}/backup_${Date.now()}.json.gz`
 
-      await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from(BUCKET)
         .upload(filename, gz, {
           contentType: 'application/gzip',
           upsert: true
         })
+      if (uploadError) throw new Error(uploadError.message)
 
       results.push({
         company_id,
