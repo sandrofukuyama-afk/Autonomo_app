@@ -11,6 +11,7 @@ import '../data/supabase_service.dart';
 import '../services/fiscal_estimate_service.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_update_service.dart';
+import 'admin_page.dart';
 import 'entries_page.dart';
 import 'expenses_page.dart';
 import 'expense_review_page.dart';
@@ -890,33 +891,10 @@ class _HomePageState extends State<HomePage> {
     return _translatedOrEnglish(t, key);
   }
 
-  Future<void> _showAdminAccessDialog() async {
-    final t = AppLocalizations.of(context);
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(_adminText(t, 'admin_access_title')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_adminText(t, 'admin_access_description')),
-              const SizedBox(height: 12),
-              Text('${t.translate('auth_email')}: ${currentUserEmail ?? '-'}'),
-              const SizedBox(height: 6),
-              Text('${_adminText(t, 'access_level_label')}: ${_roleLabel(t)}'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(t.translate('cancel')),
-            ),
-          ],
-        );
-      },
+  void _openAdminPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const AdminPage()),
     );
   }
 
@@ -2577,6 +2555,12 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _openAdminPage,
+                  icon: const Icon(Icons.admin_panel_settings_outlined),
+                  label: Text(AdminPage.titleFor(context)),
+                ),
+                const SizedBox(height: 12),
                 SwitchListTile(
                   title: Text(
                     _adminText(t, 'test_mode_title'),
@@ -2878,6 +2862,15 @@ class _HomePageState extends State<HomePage> {
               _openAiHelp();
             },
           ),
+          if (_isAdmin)
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: Text(AdminPage.titleFor(context)),
+              onTap: () {
+                Navigator.pop(context);
+                _openAdminPage();
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.settings_outlined),
             title: Text(t.translate('settings')),
@@ -2983,7 +2976,7 @@ class _HomePageState extends State<HomePage> {
             if (_isAdmin)
               IconButton(
                 icon: const Icon(Icons.admin_panel_settings_outlined),
-                onPressed: _showAdminAccessDialog,
+                onPressed: _openAdminPage,
                 tooltip: _adminText(t, 'admin_role_label'),
               ),
           IconButton(
@@ -3025,7 +3018,7 @@ class _HomePageState extends State<HomePage> {
           if (_isAdmin)
             IconButton(
               icon: const Icon(Icons.admin_panel_settings_outlined),
-              onPressed: _showAdminAccessDialog,
+              onPressed: _openAdminPage,
               tooltip: _adminText(t, 'admin_role_label'),
             ),
           IconButton(
